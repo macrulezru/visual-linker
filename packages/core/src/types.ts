@@ -42,9 +42,11 @@ export type DragBounds = 'container' | HTMLElement | DragBoundsInset
  * `true` — collide with `DEFAULT_BLOCK_GAP`.
  * `{ gap }` — collide, keeping at least `gap` px of air.
  */
-export type CollisionOption = boolean | {
-  gap?: number
-}
+export type CollisionOption =
+  | boolean
+  | {
+      gap?: number
+    }
 
 /** Paint plane relative to the blocks. `'over'` is the historical default. */
 export type StackingPlane = 'over' | 'under'
@@ -151,6 +153,12 @@ export interface ConnectionFlow {
   width?: number
 }
 
+/** Grow/shrink a connector from source to target. Off unless requested. */
+export interface ConnectionDraw {
+  /** Full grow or shrink time, milliseconds. Default 400. */
+  duration?: number
+}
+
 export type JumpsOption = boolean | { radius?: number }
 
 export interface BezierConfig {
@@ -187,6 +195,11 @@ export interface LineOptions {
   endGap?: number | LineEndGap
   overlap?: 'stack' | 'offset'
   animated?: boolean | ConnectionFlow
+  /**
+   * Grow the stroke from the source port to the target (and shrink it back).
+   * Off by default; `true` auto-plays when the connection is first drawn.
+   */
+  draw?: boolean | ConnectionDraw
   bezier?: BezierConfig
   smoothstep?: SmoothstepConfig
   routing?: RoutingConfig

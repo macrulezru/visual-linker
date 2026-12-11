@@ -267,3 +267,90 @@ export function bezierTangentAngles(
 export function straightPath(from: Point, to: Point): string {
   return `M ${from.x} ${from.y} L ${to.x} ${to.y}`
 }
+
+function parsePxPair(value: string | undefined | null): Point {
+  if (!value || value === 'none') return { x: 0, y: 0 }
+  const parts = value
+    .trim()
+    .split(/[, ]+/)
+    .filter((part) => part && part !== '/')
+  const num = (raw: string | undefined) => {
+    if (!raw) return 0
+    const match = raw.match(/-?\d*\.?\d+(?:e[-+]?\d+)?/)
+    return match ? Number(match[0]) : 0
+  }
+  return { x: num(parts[0]), y: num(parts[1]) }
+}
+
+function parseTransformMatrix(value: string | undefined | null): Point {
+  if (!value || value === 'none') return { x: 0, y: 0 }
+  const matrix3d = value.match(/matrix3d\(([^)]+)\)/i)
+  if (matrix3d) {
+    const parts = matrix3d[1]!.split(',').map((part) => Number(part.trim()))
+    return { x: parts[12] ?? 0, y: parts[13] ?? 0 }
+  }
+  const matrix = value.match(/matrix\(([^)]+)\)/i)
+  if (matrix) {
+    const parts = matrix[1]!.split(',').map((part) => Number(part.trim()))
+    return { x: parts[4] ?? 0, y: parts[5] ?? 0 }
+  }
+  const translate = value.match(/translate3?d?\(\s*([^)]+)\)/i)
+  if (translate) return parsePxPair(translate[1])
+  const translateX = value.match(/translateX\(\s*([^)]+)\)/i)
+  const translateY = value.match(/translateY\(\s*([^)]+)\)/i)
+  return { x: translateX ? parsePxPair(translateX[1]).x : 0, y: translateY ? parsePxPair(translateY[1]).x : 0 }
+}
+
+/**
+ * Translation contributed by this element's own CSS `transform` / `translate`
+ * (not ancestors). Used to keep port/line geometry in sync when a test DOM's
+ * `getBoundingClientRect` ignores transforms, and as the signature the layout
+ * watcher samples during CSS transitions.
+ */
+export function cssTransformTranslation(el: Element): Point {
+  let x = 0
+  let y = 0
+  const add = (point: Point) => {
+    x += point.x
+    y += point.y
+  }
+  if (typeof getComputedStyle === 'function') {
+    try {
+      const style = getComputedStyle(el)
+      add(parseTransformMatrix(style.transform))
+      add(parsePxPair(style.translate))
+    } catch {
+      // computed style can throw in detached test nodes
+    }
+  }
+  if ((x !== 0 || y !== 0) && !(el instanceof HTMLElement)) return { x, y }
+  if (x === 0 && y === 0 && el instanceof HTMLElement) {
+    add(parseTransformMatrix(el.style.transform))
+    add(parsePxPair(el.style.translate))
+  }
+  return { x, y }
+}
+
+function usesNativeClientRect(el: Element): boolean {
+  const native =
+    typeof Element !== 'undefined' && Element.prototype ? Element.prototype.getBoundingClientRect : undefined
+  return Boolean(native) && el.getBoundingClientRect === native
+}
+
+function asRect(rect: DOMRect, dx = 0, dy = 0): DOMRect {
+  return new DOMRect(rect.left + dx, rect.top + dy, rect.width, rect.height)
+}
+
+/**
+ * Viewport box of `el`, including its own CSS transform translation.
+ *
+ * Real browsers already bake that into `getBoundingClientRect`. Test DOMs
+ * typically mock the untransformed box, so the offset is applied on top.
+ */
+export function clientRectWithTransform(el: Element): DOMRect {
+  const rect = el.getBoundingClientRect()
+  if (usesNativeClientRect(el)) return asRect(rect)
+  const offset = cssTransformTranslation(el)
+  if (!offset.x && !offset.y) return asRect(rect)
+  return asRect(rect, offset.x, offset.y)
+}

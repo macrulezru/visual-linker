@@ -4,6 +4,7 @@ import {
   bezierPath,
   bezierPolyline,
   bezierTangentAngles,
+  clientRectWithTransform,
   DEFAULT_CURVE_GEOMETRY,
   projectedSidePoint,
   resolveAutoSide,
@@ -111,8 +112,20 @@ export interface VisualLinker {
   completeConnect(to: ConnectionEndpoint): boolean
   cancelConnect(reason?: ConnectCancelReason): void
   isConnecting(): { active: boolean; from?: ConnectionEndpoint }
+  /**
+   * Per-connection grow/shrink of the stroke (source → target, and back).
+   * No-ops and returns false when the id is not currently drawn.
+   */
+  draw: ConnectionDrawControls
   on<E extends keyof VisualLinkerEventMap>(event: E, handler: (payload: VisualLinkerEventMap[E]) => void): () => void
   destroy(): void
+}
+
+export interface ConnectionDrawControls {
+  play(id: string): boolean
+  reverse(id: string): boolean
+  pause(id: string): boolean
+  restart(id: string): boolean
 }
 
 const DEFAULT_PORT: PortDescriptor = { id: '__default__' }
@@ -846,11 +859,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
             absX = snapToGrid(absX, dragGridSize)
             absY = snapToGrid(absY, dragGridSize)
           }
-          const movingGap = resolveCollisionOption(
-            block.collision,
-            config.blocks?.drag?.collision,
-            DEFAULT_BLOCK_GAP,
-          )
+          const movingGap = resolveCollisionOption(block.collision, config.blocks?.drag?.collision, DEFAULT_BLOCK_GAP)
           if (movingGap !== false) {
             const obstacles: CollisionBox[] = []
             for (const [id, other] of blocks) {
@@ -1238,7 +1247,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     const measure = (el: Element): DOMRect => {
       let rect = rects.get(el)
       if (!rect) {
-        rect = el.getBoundingClientRect()
+        rect = clientRectWithTransform(el)
         rects.set(el, rect)
       }
       return rect
@@ -1959,8 +1968,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
               ...(declared?.port.className ? { className: declared.port.className } : {}),
               ...(declared?.port.style ? { style: declared.port.style } : {}),
               ...(fade < 1 ? { opacity: fade } : {}),
-              stacking:
-                blocks.get(entry.blockId)?.stacking?.ports ?? config.stacking?.ports,
+              stacking: blocks.get(entry.blockId)?.stacking?.ports ?? config.stacking?.ports,
             }
           })
       : []
@@ -2118,6 +2126,12 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     completeConnect: (to) => connect.complete(to),
     cancelConnect: (reason) => connect.cancel(reason),
     isConnecting: () => connect.isConnecting(),
+    draw: {
+      play: (id) => svg.playDraw(id),
+      reverse: (id) => svg.reverseDraw(id),
+      pause: (id) => svg.pauseDraw(id),
+      restart: (id) => svg.restartDraw(id),
+    },
     on(event, handler) {
       if (!listeners.has(event)) listeners.set(event, new Set())
       const set = listeners.get(event)!

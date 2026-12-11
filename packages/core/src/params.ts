@@ -120,6 +120,11 @@ export const DEFAULT_PORT_RADIUS = 4
 /** `stroke-dasharray` applied when a connection's `dashed` (or `hover.dashed`) is true. */
 export const DASH_PATTERN = '6 4'
 
+/** Full grow/shrink time for `lines.draw`, milliseconds. */
+export const DEFAULT_DRAW_DURATION = 400
+/** Stroke width of the reveal mask — wider than any typical line so dashes/markers stay covered. */
+export const DRAW_MASK_STROKE_WIDTH = 64
+
 // --- Animated flow along a connection (flow.ts / svg-layer.ts) ---
 
 /** Pattern speed, px per second. */

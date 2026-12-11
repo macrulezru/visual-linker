@@ -27,6 +27,7 @@ measures it and draws the lines.
 - **A typed event API** — drag/hover/click events, plus a per-render `layout` event carrying every connection's and port's resolved geometry, for building your own overlay content
 - **Per-connection styling** — color, width, dashed, start/end markers (four built-in shapes or custom SVG), and a distinct look for the hover, selected and focus states — all one structured configuration (`theme`, `lines`, `markers`, `ports`, `labels`, `blocks`, `interaction`, `performance`), overridable per connection and changeable at runtime, with ready-made light/dark themes
 - **Creating connections** — the user drags from port to port, clicks two ports, or uses the keyboard; the library reports `connection:create-request` and your code decides (`interaction.connect`, off by default)
+- **Draw-on / draw-off** — grow a connector from source to target, shrink it back, pause or restart it (`draw.play` / `reverse` / `pause` / `restart`); dashed strokes stay dashed
 - **Fallback ends** — a connection whose block is collapsed or not rendered is drawn to its nearest visible ancestor, in a `proxied` state you can style
 - **Built for hundreds of blocks** — only changed lines are redrawn, blocks without connections cost nothing, `batch()` groups changes, `performance.cull` skips lines nobody can see, `getStats()` shows what happened
 - **Resize & scroll reactivity out of the box** — every connection recomputes itself when a block resizes, the window resizes, or the container scrolls — no manual event wiring

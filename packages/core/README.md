@@ -21,6 +21,7 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
 - **Creating connections** — the user drags from port to port, clicks two ports, or uses the keyboard; the library reports `connection:create-request` and your code decides (`interaction.connect`, off by default)
@@ -95,6 +96,7 @@ const linker = createVisualLinker(el, {
     routing: { avoidObstacles: true, padding: 12 },
     jumps: { radius: 6 },
     animated: { shape: 'dots', speed: 50 },
+    draw: { duration: 400 },
   },
   markers: { end: { shape: 'arrow', hover: { size: 10 } }, sizes: { arrow: 8 } },
   ports: { show: true, radius: 4, fill: '#fff', stroke: '#2e8b57', hover: { radius: 6 }, spread: { gap: 16 } },
@@ -325,6 +327,29 @@ over the unchanged line instead. It is a separate overlay, so it composes with
 `dashed`, the hover state and markers; pure CSS (no per-frame JS) and switched off
 for `prefers-reduced-motion`.
 
+#### Growing and shrinking a line
+
+```ts
+{ id: 'a-b', from, to, style: { draw: true } }
+{ id: 'a-c', from, to, style: { draw: { duration: 600 } } }
+createVisualLinker(el, { lines: { draw: { duration: 400 } } }) // every new line; `draw: false` opts one out
+
+linker.draw.play('a-b')     // grow source → target
+linker.draw.reverse('a-b')  // shrink target → source
+linker.draw.pause('a-b')
+linker.draw.restart('a-b')
+```
+
+Off unless you ask: existing diagrams keep appearing all at once. `draw: true`
+(or `{ duration }`) auto-plays a connection the first time it is drawn.
+`play` / `reverse` / `pause` / `restart` work on any connection, including ones
+that were not configured for autoplay. Duration is the full 0→1 time in
+milliseconds (default 400); `prefers-reduced-motion` jumps to the end.
+
+The reveal is an SVG `stroke-dashoffset` mask over the real stroke, so a
+`dashed` line keeps its dash pattern while it grows or shrinks, and the path
+length is remeasured whenever the route changes.
+
 #### Selecting connections, keyboard and screen readers
 
 ```ts
@@ -438,7 +463,9 @@ linker.on('block:drag', ({ blockId, x, y }) => console.log(blockId, x, y))
 ```
 
 Connected lines re-route in real time as a block moves — no manual
-`refresh()` call needed. `drag.bounds` also accepts a specific
+`refresh()` call needed. A CSS `transform` / `translate` on a block (including
+while it is transitioning) is included in port and line coordinates; the layout
+watcher samples those properties the same way it already follows resize. `drag.bounds` also accepts a specific
 `HTMLElement` (a drop-zone elsewhere in the layout) or an inset object
 (`{ top, right, bottom, left }`, shrinking the container's own box).
 

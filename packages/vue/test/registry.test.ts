@@ -17,6 +17,12 @@ const { createVisualLinker } = vi.hoisted(() => ({
     completeConnect: vi.fn(() => true),
     cancelConnect: vi.fn(),
     isConnecting: vi.fn(() => ({ active: false })),
+    draw: {
+      play: vi.fn(() => true),
+      reverse: vi.fn(() => true),
+      pause: vi.fn(() => true),
+      restart: vi.fn(() => true),
+    },
     getStats: vi.fn(() => ({
       blocks: 3,
       connections: 2,
@@ -270,6 +276,8 @@ describe('connect API and events', () => {
     }
     expect(vm.startConnect({ blockId: 'a' })).toBe(true)
     expect(engine().startConnect).toHaveBeenCalledWith({ blockId: 'a' })
+    expect((vm as { draw: { play(id: string): boolean } }).draw.play('ab')).toBe(true)
+    expect(engine().draw.play).toHaveBeenCalledWith('ab')
     expect(vm.completeConnect({ blockId: 'b' })).toBe(true)
     vm.cancelConnect()
     expect(engine().cancelConnect).toHaveBeenCalled()

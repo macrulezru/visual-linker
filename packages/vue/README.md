@@ -25,6 +25,7 @@ option tuning).
 - **Live discovery** — blocks and ports added, removed or re-marked later (`v-if`, `v-for`, third-party markup) are picked up automatically
 - **Ref/getter-friendly everywhere** — a block's `el`, `dragHandle`, `dragBounds`, and a port's `target`/`anchorEl` all accept a Vue template ref directly
 - **Creating connections** — `@connection-create-request` / `@connection-create-cancel` / `@connect-start`, `connect` on `v-vl-block` / `v-vl-port` (or `data-vl-connect`), and `startConnect` / `completeConnect` / `cancelConnect` / `isConnecting` through a template ref
+- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`
 - **Fallback ends and big diagrams** — `fallback` on a connection end, incremental block registry, id-based `connections` diff, `batch` and `stats()`
 - **Three overlay slots** — `#connection-label`, `#port`, `#marker` — HTML content positioned exactly where the engine's own SVG drawing puts each connection/port
 - **`useVisualLinker()`** — the low-level composable, wired straight to a container element you render yourself
@@ -166,7 +167,7 @@ In page scope the lines are drawn in a `position: fixed` layer covering the view
 | `zIndex`      | `number \| string`       | stacking order of the drawing layer                                                                                                                                       |
 
 `config.stacking.lines: 'under'` (container scope) inserts a second layer
-*before* the default slot so strokes paint behind your blocks, while ports and
+_before_ the default slot so strokes paint behind your blocks, while ports and
 markers stay on the front layer. Page scope keeps a single overlay. A
 connection may override with `style.stacking`, a block with `stacking.ports`.
 
@@ -214,7 +215,7 @@ full keyboard/ARIA behaviour and `style.selected`.
 ```
 
 The library never adds the connection: you do, from the event. `linker.value.startConnect(...)`,
-`completeConnect(...)`, `cancelConnect()`, `isConnecting()`, `batch(fn)` and `stats()` are exposed on the template ref;
+`completeConnect(...)`, `cancelConnect()`, `isConnecting()`, `draw.play` / `reverse` / `pause` / `restart`, `batch(fn)` and `stats()` are exposed on the template ref;
 `useVisualLinker()` returns the same functions. The component updates its block registry from the directive hooks
 (200 blocks mounted in one tick are one update) and sends the engine only the connections that changed.
 

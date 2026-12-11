@@ -19,6 +19,7 @@ import {
   type ActiveStates,
 } from './config'
 import { flowStrokeWidth, resolveFlow } from './flow'
+import { drawRevealOffset, pathLengthOf, prefersReducedMotion, resolveDraw, resolveDrawDuration } from './draw'
 import type { Point } from './geometry'
 import { createMarkerElement, markerSignature, resolveMarkerConfig, type ResolvedMarker } from './markers'
 import { themeVariables } from './theme'
@@ -32,6 +33,7 @@ import {
   DEFAULT_PORT_STROKE_COLOR,
   DEFAULT_PORT_STROKE_WIDTH,
   DEFAULT_SELECTION_COLOR,
+  DRAW_MASK_STROKE_WIDTH,
   FLOW_TINT_BASE_OPACITY,
   FLOW_TINT_BASE_OPACITY_ACTIVE,
   HIT_AREA_STROKE_WIDTH,
@@ -222,6 +224,20 @@ export function createSvgLayer(
   const kinds = new Map<string, string | undefined>()
   const proxiedEnds = new Map<string, { start: boolean; end: boolean }>()
   const rings = new Map<string, { start: ResolvedMarker | null; end: ResolvedMarker | null }>()
+  interface DrawState {
+    progress: number
+    from: number
+    to: number
+    duration: number
+    startedAt: number
+    raf: number | null
+    length: number
+    mask: SVGMaskElement
+    maskPath: SVGPathElement
+    markerStart: string
+    markerEnd: string
+  }
+  const draws = new Map<string, DrawState>()
   const handleEls = new Map<string, { group: SVGGElement; hit: SVGCircleElement; dot: SVGCircleElement }>()
   const handleKeys = new Map<string, string>()
   const textSizes = new Map<string, { width: number; height: number }>()
@@ -478,11 +494,17 @@ export function createSvgLayer(
     connectionMarkers.set(id, used)
     el.style.markerStart = markerIds.start && !hidden.start ? `url(#${markerIds.start})` : ''
     el.style.markerEnd = markerIds.end && !hidden.end ? `url(#${markerIds.end})` : ''
+    const draw = draws.get(id)
+    if (draw) {
+      draw.markerStart = el.style.markerStart
+      draw.markerEnd = el.style.markerEnd
+    }
     syncMarkerGhost(id, el)
 
     const tint = applyFlow(id, el, view.animated, width, color, emphasised, opacity)
     const combined = opacity === undefined && tint === undefined ? undefined : (opacity ?? 1) * (tint ?? 1)
     el.style.strokeOpacity = combined === undefined ? '' : String(combined)
+    if (draw) paintDraw(id)
   }
 
   function applyFlow(
@@ -521,7 +543,173 @@ export function createSvgLayer(
     overlay.style.strokeDasharray = `${flow.dash} ${flow.gap}`
     overlay.style.animationName = flow.direction === 'backward' ? 'vl-flow-backward' : 'vl-flow-forward'
     overlay.style.animationDuration = `${period / flow.speed}s`
+    paintDraw(id)
     return tint ? (emphasised ? FLOW_TINT_BASE_OPACITY_ACTIVE : FLOW_TINT_BASE_OPACITY) : undefined
+  }
+
+  function maskHref(mask: SVGMaskElement): string {
+    return `url(#${mask.id})`
+  }
+
+  function ensureDraw(id: string): DrawState {
+    let state = draws.get(id)
+    if (state) return state
+    const mask = document.createElementNS(SVG_NS, 'mask')
+    mask.id = `vl-draw-${instanceId}-${id.replace(/[^a-zA-Z0-9_-]/g, '_')}`
+    mask.setAttribute('maskUnits', 'userSpaceOnUse')
+    mask.setAttribute('maskContentUnits', 'userSpaceOnUse')
+    const maskPath = document.createElementNS(SVG_NS, 'path')
+    maskPath.setAttribute('class', 'vl-draw-mask')
+    maskPath.setAttribute('fill', 'none')
+    maskPath.setAttribute('stroke', '#fff')
+    maskPath.setAttribute('stroke-width', String(DRAW_MASK_STROKE_WIDTH))
+    maskPath.setAttribute('stroke-linecap', 'round')
+    maskPath.setAttribute('stroke-linejoin', 'round')
+    mask.appendChild(maskPath)
+    defs.appendChild(mask)
+    state = {
+      progress: 1,
+      from: 1,
+      to: 1,
+      duration: 0,
+      startedAt: 0,
+      raf: null,
+      length: 0,
+      mask,
+      maskPath,
+      markerStart: '',
+      markerEnd: '',
+    }
+    draws.set(id, state)
+    return state
+  }
+
+  function cancelDrawFrame(state: DrawState) {
+    if (state.raf !== null) {
+      cancelAnimationFrame(state.raf)
+      state.raf = null
+    }
+  }
+
+  function applyDrawMarkers(id: string, el: SVGPathElement, state: DrawState) {
+    const start = state.progress <= 1e-3 ? '' : state.markerStart
+    const end = state.progress < 1 - 1e-3 ? '' : state.markerEnd
+    const ghost = ghosts.get(id)
+    if (ghost) {
+      ghost.style.markerStart = start
+      ghost.style.markerEnd = end
+    } else {
+      el.style.markerStart = start
+      el.style.markerEnd = end
+    }
+  }
+
+  function paintDraw(id: string) {
+    const el = paths.get(id)
+    const state = draws.get(id)
+    if (!el || !state) return
+    const done = state.raf === null && state.progress >= 1 - 1e-4
+    const flow = flows.get(id)
+    if (done) {
+      el.removeAttribute('mask')
+      flow?.removeAttribute('mask')
+      applyDrawMarkers(id, el, state)
+      return
+    }
+    el.setAttribute('mask', maskHref(state.mask))
+    flow?.setAttribute('mask', maskHref(state.mask))
+    const length = state.length > 0 ? state.length : 1
+    state.maskPath.style.strokeDasharray = `${length}`
+    state.maskPath.style.strokeDashoffset = `${drawRevealOffset(length, state.progress)}`
+    applyDrawMarkers(id, el, state)
+  }
+
+  function syncDrawPath(id: string) {
+    const el = paths.get(id)
+    const state = draws.get(id)
+    if (!el || !state) return
+    const d = el.getAttribute('d') ?? ''
+    state.maskPath.setAttribute('d', d)
+    const length = pathLengthOf(el) || pathLengthOf(state.maskPath)
+    state.length = length
+    if (length > 0) state.maskPath.setAttribute('pathLength', String(length))
+    paintDraw(id)
+  }
+
+  function startDraw(id: string, to: number, duration: number): boolean {
+    if (!paths.has(id)) return false
+    const state = ensureDraw(id)
+    cancelDrawFrame(state)
+    const from = state.progress
+    const reduced = prefersReducedMotion() ? 0 : Math.max(0, duration)
+    state.from = from
+    state.to = to
+    state.duration = reduced
+    state.startedAt = performance.now()
+    syncDrawPath(id)
+    if (reduced <= 0 || from === to) {
+      state.progress = to
+      paintDraw(id)
+      return true
+    }
+    const tick = (now: number) => {
+      const t = Math.min(1, (now - state.startedAt) / state.duration)
+      state.progress = state.from + (state.to - state.from) * t
+      paintDraw(id)
+      if (t < 1) state.raf = requestAnimationFrame(tick)
+      else {
+        state.raf = null
+        state.progress = state.to
+        paintDraw(id)
+      }
+    }
+    paintDraw(id)
+    state.raf = requestAnimationFrame(tick)
+    return true
+  }
+
+  function durationOf(id: string): number {
+    const view = resolveLines(config().lines, styles.get(id), kinds.get(id))
+    return resolveDrawDuration(view.draw, undefined)
+  }
+
+  function playDraw(id: string): boolean {
+    if (!paths.has(id)) return false
+    const state = draws.get(id)
+    const idleAtEnd = !state || (state.raf === null && state.progress >= 1 - 1e-4)
+    if (idleAtEnd) {
+      const next = ensureDraw(id)
+      cancelDrawFrame(next)
+      next.progress = 0
+    }
+    return startDraw(id, 1, durationOf(id))
+  }
+
+  function reverseDraw(id: string): boolean {
+    return startDraw(id, 0, durationOf(id))
+  }
+
+  function pauseDraw(id: string): boolean {
+    const state = draws.get(id)
+    if (!state || !paths.has(id)) return false
+    cancelDrawFrame(state)
+    return true
+  }
+
+  function restartDraw(id: string): boolean {
+    if (!paths.has(id)) return false
+    const state = ensureDraw(id)
+    cancelDrawFrame(state)
+    state.progress = 0
+    return startDraw(id, 1, durationOf(id))
+  }
+
+  function dropDraw(id: string) {
+    const state = draws.get(id)
+    if (!state) return
+    cancelDrawFrame(state)
+    state.mask.remove()
+    draws.delete(id)
   }
 
   function activeEndpointKeys(): Set<string> {
@@ -834,6 +1022,7 @@ export function createSvgLayer(
     flows.delete(id)
     ghosts.get(id)?.remove()
     ghosts.delete(id)
+    dropDraw(id)
     styles.delete(id)
     styleKeys.delete(id)
     ariaLabels.delete(id)
@@ -908,6 +1097,13 @@ export function createSvgLayer(
     const activeKeys = activeEndpointKeys()
     for (const input of nextPaths) {
       const created = !paths.has(input.id)
+      const autoplay = created
+        ? resolveDraw(resolveLines(config().lines, input.style, input.kind).draw, undefined)
+        : null
+      if (autoplay) {
+        const state = ensureDraw(input.id)
+        state.progress = 0
+      }
       const el = paths.get(input.id) ?? createConnection(input.id)
       let drawn = created
       if (lastD.get(input.id) !== input.d) {
@@ -916,10 +1112,12 @@ export function createSvgLayer(
         hits.get(input.id)?.setAttribute('d', input.d)
         flows.get(input.id)?.setAttribute('d', input.d)
         ghosts.get(input.id)?.setAttribute('d', input.d)
+        syncDrawPath(input.id)
         drawn = true
       }
       placeConnection(input.id)
       if (refreshConnection(input.id, el, activeKeys)) drawn = true
+      if (autoplay) startDraw(input.id, 1, autoplay.duration)
       if (drawn) drawnLastUpdate++
     }
     raiseActivePaths()
@@ -1146,6 +1344,7 @@ export function createSvgLayer(
     handleKeys.clear()
     handleInputs.clear()
     textSizes.clear()
+    for (const id of [...draws.keys()]) dropDraw(id)
   }
 
   applyTheme()
@@ -1167,6 +1366,10 @@ export function createSvgLayer(
     removeLiveRegion,
     contains: (node: Node) => svg.contains(node) || Boolean(underlaySvg?.contains(node)),
     setUnderlay,
+    playDraw,
+    reverseDraw,
+    pauseDraw,
+    restartDraw,
     destroy,
   }
 }
