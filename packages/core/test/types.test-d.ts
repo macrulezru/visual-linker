@@ -1,6 +1,15 @@
 import { expectTypeOf, test } from 'vitest'
 import { VLConnectionCurveEnum, VLFixedSideEnum, VLMarkerShapeEnum, VLOrientEnum } from '../src'
-import type { ConnectionCurve, FixedSide, MarkerConfig, MarkerShape, PortDescriptor, PortSide } from '../src'
+import type {
+  ConnectionCurve,
+  ConnectionDraw,
+  FixedSide,
+  LineOptions,
+  MarkerConfig,
+  MarkerShape,
+  PortDescriptor,
+  PortSide,
+} from '../src'
 
 test('curves accept literals and enum members', () => {
   expectTypeOf<'bezier' | 'straight' | 'smoothstep'>().toMatchTypeOf<ConnectionCurve>()
@@ -25,4 +34,9 @@ test('sides accept literals and enum members', () => {
 test('marker orient accepts literals and enum members', () => {
   expectTypeOf<{ orient: 'fixed' }>().toMatchTypeOf<MarkerConfig>()
   expectTypeOf<{ orient: VLOrientEnum.AUTO }>().toMatchTypeOf<MarkerConfig>()
+})
+
+test('draw is an optional line option', () => {
+  expectTypeOf<{ draw: true }>().toMatchTypeOf<LineOptions>()
+  expectTypeOf<{ duration: 400 }>().toMatchTypeOf<ConnectionDraw>()
 })

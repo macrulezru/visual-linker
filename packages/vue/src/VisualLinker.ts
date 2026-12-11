@@ -19,6 +19,7 @@ import {
   type BlockDescriptor,
   type ConnectCancelReason,
   type ConnectionDescriptor,
+  type ConnectionDrawControls,
   type ConnectionEndpoint,
   type ConnectionLayout,
   type PortLayout,
@@ -308,12 +309,20 @@ export const VisualLinker = defineComponent({
       () => connectionsSync.sync(props.connections),
     )
 
+    const draw: ConnectionDrawControls = {
+      play: (id) => engine.value?.draw.play(id) ?? false,
+      reverse: (id) => engine.value?.draw.reverse(id) ?? false,
+      pause: (id) => engine.value?.draw.pause(id) ?? false,
+      restart: (id) => engine.value?.draw.restart(id) ?? false,
+    }
+
     expose({
       engine,
       startConnect: (from: ConnectionEndpoint) => engine.value?.startConnect(from) ?? false,
       completeConnect: (to: ConnectionEndpoint) => engine.value?.completeConnect(to) ?? false,
       cancelConnect: (reason?: ConnectCancelReason) => engine.value?.cancelConnect(reason),
       isConnecting: () => engine.value?.isConnecting() ?? { active: false },
+      draw,
       batch: (fn: () => void) => (engine.value ? engine.value.batch(fn) : fn()),
       stats: () => ({
         ...(engine.value?.getStats() ?? emptyStats()),

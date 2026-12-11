@@ -107,6 +107,7 @@ describe('resolveLines', () => {
 
   it('lets a connection switch an inherited animation off', () => {
     expect(resolveLines({ animated: { shape: 'dots' } }, { animated: false }).animated).toBe(false)
+    expect(resolveLines({ draw: { duration: 500 } }, { draw: false }).draw).toBe(false)
   })
 
   it('returns the group config as is without a connection style', () => {

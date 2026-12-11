@@ -12,6 +12,7 @@ import RecipesScene from './scenes/RecipesScene.vue'
 import ConnectScene from './scenes/ConnectScene.vue'
 import MappingScene from './scenes/MappingScene.vue'
 import FieldsScene from './scenes/FieldsScene.vue'
+import DrawScene from './scenes/DrawScene.vue'
 
 const tabs = [
   { id: 'overview', label: 'Overview', component: OverviewScene },
@@ -22,6 +23,7 @@ const tabs = [
   { id: 'markers', label: 'Markers & overlays', component: MarkersScene },
   { id: 'themes', label: 'Themes & states', component: ThemesScene },
   { id: 'live', label: 'Live controls', component: LiveControlsScene },
+  { id: 'draw', label: 'Draw', component: DrawScene },
   { id: 'connect', label: 'Connect', component: ConnectScene },
   { id: 'mapping', label: 'Mapping', component: MappingScene },
   { id: 'fields', label: 'Fields', component: FieldsScene },

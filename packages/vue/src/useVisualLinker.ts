@@ -3,6 +3,7 @@ import {
   createVisualLinker,
   type ConnectCancelReason,
   type ConnectionDescriptor,
+  type ConnectionDrawControls,
   type ConnectionEndpoint,
   type VisualLinker,
   type VisualLinkerStats,
@@ -26,6 +27,7 @@ export interface UseVisualLinkerReturn {
   completeConnect: (to: ConnectionEndpoint) => boolean
   cancelConnect: (reason?: ConnectCancelReason) => void
   isConnecting: () => { active: boolean; from?: ConnectionEndpoint }
+  draw: ConnectionDrawControls
   batch: (fn: () => void) => void
 }
 
@@ -107,6 +109,12 @@ export function useVisualLinker(
     completeConnect: (to) => engine.value?.completeConnect(to) ?? false,
     cancelConnect: (reason) => engine.value?.cancelConnect(reason),
     isConnecting: () => engine.value?.isConnecting() ?? { active: false },
+    draw: {
+      play: (id) => engine.value?.draw.play(id) ?? false,
+      reverse: (id) => engine.value?.draw.reverse(id) ?? false,
+      pause: (id) => engine.value?.draw.pause(id) ?? false,
+      restart: (id) => engine.value?.draw.restart(id) ?? false,
+    },
     batch: (fn) => (engine.value ? engine.value.batch(fn) : fn()),
   }
 }

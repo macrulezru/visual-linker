@@ -1,5 +1,5 @@
 export { createVisualLinker } from './visual-linker'
-export type { VisualLinker, VisualLinkerStats } from './visual-linker'
+export type { ConnectionDrawControls, VisualLinker, VisualLinkerStats } from './visual-linker'
 
 export { VLConnectionCurveEnum, VLMarkerShapeEnum, VLFixedSideEnum, VLOrientEnum } from './enums'
 
@@ -43,6 +43,7 @@ export type {
   StackingConfig,
   BlockStacking,
   ConnectionFlow,
+  ConnectionDraw,
   JumpsOption,
   ConnectionLabel,
   LabelLayout,

@@ -90,16 +90,16 @@ The `visualLinker` key is a `VisualLinkerConfig` — exactly the object
 `createVisualLinker()` and `<VisualLinker :config>` take, so there is no
 separate list of module-only names to learn:
 
-| Group         | What it configures                                                                                            |
-| ------------- | ------------------------------------------------------------------------------------------------------------- |
-| `theme`       | color tokens, written as CSS variables — `lightTheme`/`darkTheme` or your own                                 |
-| `lines`       | curve, color/width/dashed, `hover`/`selected`/`focus`, `bezier`, `smoothstep`, `routing`, `jumps`, `animated` |
-| `markers`     | `start`/`end` markers (with their own states) and per-shape `sizes`                                           |
-| `ports`       | the built-in dot (`show`, `radius`, `fill`, `stroke`, states), default `side`/`offset`, `spread`              |
-| `labels`      | the look of library-drawn connection labels, with states                                                      |
-| `blocks`      | `draggable`, `drag: { grid, bounds }` (values must be plain data — `'container'` or an inset object)          |
-| `interaction` | `hover`, `highlight`, `selectable`, `clipToScrollParents`, `connect` (without `validate`)                     |
-| `performance` | `cull` and the limits for jumps and routing                                                                   |
+| Group         | What it configures                                                                                                    |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `theme`       | color tokens, written as CSS variables — `lightTheme`/`darkTheme` or your own                                         |
+| `lines`       | curve, color/width/dashed, `hover`/`selected`/`focus`, `bezier`, `smoothstep`, `routing`, `jumps`, `animated`, `draw` |
+| `markers`     | `start`/`end` markers (with their own states) and per-shape `sizes`                                                   |
+| `ports`       | the built-in dot (`show`, `radius`, `fill`, `stroke`, states), default `side`/`offset`, `spread`                      |
+| `labels`      | the look of library-drawn connection labels, with states                                                              |
+| `blocks`      | `draggable`, `drag: { grid, bounds }` (values must be plain data — `'container'` or an inset object)                  |
+| `interaction` | `hover`, `highlight`, `selectable`, `clipToScrollParents`, `connect` (without `validate`)                             |
+| `performance` | `cull` and the limits for jumps and routing                                                                           |
 
 Everything is optional and nothing is hardcoded in the module: a field left
 out falls through to `@macrulez/visual-linker-core`'s own built-in default.
