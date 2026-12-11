@@ -109,4 +109,81 @@ describe('ports and lines follow CSS transform', () => {
 
     expect(startX()).toBeCloseTo(150, 0)
   })
+
+  it('follows an ancestor translate inside the container even when the block itself has translate: none', async () => {
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => rectOf(0, 0, 800, 400)
+    document.body.appendChild(container)
+    const parent = document.createElement('div')
+    const a = document.createElement('div')
+    const b = document.createElement('div')
+    let shift = 0
+    a.style.translate = 'none'
+    a.getBoundingClientRect = () => rectOf(0 + shift, 0, 100, 40)
+    b.getBoundingClientRect = () => rectOf(300, 0, 100, 40)
+    parent.appendChild(a)
+    container.append(parent, b)
+
+    engine = createVisualLinker(container, { ports: { show: false }, lines: { curve: 'straight' } })
+    engine.setBlocks([
+      { id: 'a', el: a },
+      { id: 'b', el: b },
+    ])
+    engine.setConnections([{ id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' } }])
+
+    const startX = () => Number(container.querySelector('path.vl-connection')!.getAttribute('d')!.split(' ')[1])
+    expect(startX()).toBeCloseTo(100, 0)
+
+    shift = 40
+    parent.classList.add('is-in')
+    parent.dispatchEvent(new Event('transitionstart', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+
+    expect(startX()).toBeCloseTo(140, 0)
+  })
+
+  it('keeps the draw mask on the live path while an ancestor moves during play', async () => {
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => rectOf(0, 0, 800, 400)
+    document.body.appendChild(container)
+    const parent = document.createElement('div')
+    const a = document.createElement('div')
+    const b = document.createElement('div')
+    let shift = 0
+    a.getBoundingClientRect = () => rectOf(0, 0, 100, 40)
+    b.getBoundingClientRect = () => rectOf(300 + shift, 0, 100, 40)
+    parent.appendChild(b)
+    container.append(a, parent)
+
+    engine = createVisualLinker(container, {
+      ports: { show: false },
+      lines: { curve: 'straight' },
+      markers: { end: { shape: 'arrow' } },
+    })
+    engine.setBlocks([
+      { id: 'a', el: a },
+      { id: 'b', el: b },
+    ])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000 } } },
+    ])
+
+    expect(engine.draw.play('ab')).toBe(true)
+    const line = () => container.querySelector('path.vl-connection') as SVGPathElement
+    const mask = () => container.querySelector('mask path.vl-draw-mask') as SVGPathElement
+
+    shift = 80
+    parent.classList.add('is-on')
+    parent.dispatchEvent(new Event('transitionstart', { bubbles: true }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+    await new Promise((resolve) => requestAnimationFrame(resolve))
+
+    const d = line().getAttribute('d')!
+    expect(mask().getAttribute('d')).toBe(d)
+    const endX = Number(d.trim().split(/\s+/).at(-2))
+    expect(endX).toBeCloseTo(380, 0)
+  })
 })

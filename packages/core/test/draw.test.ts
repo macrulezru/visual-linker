@@ -38,6 +38,7 @@ describe('connection draw', () => {
   afterEach(() => {
     engine?.destroy()
     document.body.innerHTML = ''
+    vi.restoreAllMocks()
   })
 
   function setup(style: object | undefined = undefined, options: Parameters<typeof createVisualLinker>[1] = {}) {
@@ -132,5 +133,11 @@ describe('connection draw', () => {
     expect(maskPath()).toBeNull()
     expect(engine!.draw.play('ab')).toBe(true)
     expect(line().getAttribute('mask')).toBeTruthy()
+  })
+
+  it('jumps to the end under prefers-reduced-motion, with no reveal follow', () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    const { line } = setup({ draw: { duration: 1000 } })
+    expect(line().getAttribute('mask')).toBeNull()
   })
 })

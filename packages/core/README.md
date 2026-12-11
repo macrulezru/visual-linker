@@ -21,7 +21,8 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
-- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
+- **Port `nudge`** — shift the attachment point after `offset` along the side: a number is outward along the side normal, `{ x, y }` is CSS pixels; set on `ports.nudge`, a block, or a port
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
 - **Creating connections** — the user drags from port to port, clicks two ports, or uses the keyboard; the library reports `connection:create-request` and your code decides (`interaction.connect`, off by default)
@@ -99,7 +100,15 @@ const linker = createVisualLinker(el, {
     draw: { duration: 400 },
   },
   markers: { end: { shape: 'arrow', hover: { size: 10 } }, sizes: { arrow: 8 } },
-  ports: { show: true, radius: 4, fill: '#fff', stroke: '#2e8b57', hover: { radius: 6 }, spread: { gap: 16 } },
+  ports: {
+    show: true,
+    radius: 4,
+    fill: '#fff',
+    stroke: '#2e8b57',
+    hover: { radius: 6 },
+    spread: { gap: 16 },
+    nudge: 8, // every port: 8px out of the resolved side; override per block / port
+  },
   labels: { background: '#fff', color: '#1c1e2b', fontSize: 11, hover: { background: '#eef' } },
   blocks: { draggable: true, drag: { grid: 20, bounds: 'container', collision: { gap: 16 } } },
   interaction: {
@@ -198,6 +207,7 @@ interface BlockDescriptor {
   dragBounds?: 'container' | HTMLElement | { top?: number; right?: number; bottom?: number; left?: number }
   collision?: boolean | { gap?: number } // overrides blocks.drag.collision
   stacking?: { ports?: 'over' | 'under' } // overrides config.stacking.ports
+  nudge?: number | { x?: number; y?: number } // default shift for every port on this block
 }
 
 interface PortDescriptor {
@@ -205,9 +215,34 @@ interface PortDescriptor {
   target?: string | HTMLElement // CSS selector or element — default: the block's own el
   side?: 'auto' | FixedSide | FixedSide[] // FixedSide = 'top' | 'right' | 'bottom' | 'left'
   offset?: number // 0..1 along the resolved side, default 0.5
+  nudge?: number | { x?: number; y?: number } // extra shift after offset; strongest layer
   anchorBlockId?: string // draw the point on ANOTHER block's border, still tracking target's real position
   anchorEl?: HTMLElement
 }
+```
+
+#### Shifting a port off the edge (`nudge`)
+
+`offset` (0..1) picks the point along the resolved side; `nudge` then
+moves that point. A number is **outward** along the side's normal
+(negative = inward). `{ x, y }` is a CSS-pixel shift in the same space
+as the layout points. The port dot, the line end, and the arrow tip
+share that nudged point; `clearance` / `endGap` are applied after it.
+
+Layers, weakest to strongest: `config.ports.nudge`,
+`BlockDescriptor.nudge`, `PortDescriptor.nudge`. Object layers merge
+field by field (`mergeConfig`); a number replaces whatever was
+underneath.
+
+```ts
+import { mergeConfig } from '@macrulez/visual-linker-core'
+
+createVisualLinker(el, { ports: { nudge: 8 } }) // every port, 8px out
+{ id: 'card', el, nudge: { x: 6, y: -2 } } // this block
+{ id: 'out', side: 'right', nudge: 12 } // this port
+
+mergeConfig({ ports: { nudge: { x: 4 } } }, { ports: { nudge: { y: -2 } } })
+// ports.nudge is { x: 4, y: -2 }
 ```
 
 A port's `target` lets a connection anchor somewhere more specific than a
@@ -344,11 +379,17 @@ Off unless you ask: existing diagrams keep appearing all at once. `draw: true`
 (or `{ duration }`) auto-plays a connection the first time it is drawn.
 `play` / `reverse` / `pause` / `restart` work on any connection, including ones
 that were not configured for autoplay. Duration is the full 0→1 time in
-milliseconds (default 400); `prefers-reduced-motion` jumps to the end.
+milliseconds (default 400); `prefers-reduced-motion` jumps to the end
+(no per-frame follow).
 
 The reveal is an SVG `stroke-dashoffset` mask over the real stroke, so a
-`dashed` line keeps its dash pattern while it grows or shrinks, and the path
-length is remeasured whenever the route changes.
+`dashed` line keeps its dash pattern while it grows or shrinks. The mask
+always tracks the **live** path `d` — if a block, or an ancestor inside
+the linker container, is translating (`translate` / `transform` /
+`left` / …, including a CSS transition after `.is-in` / `.is-on`),
+ports and lines recompute on rAF from `getBoundingClientRect` without a
+consumer `refresh()` per frame. The path length is remeasured whenever
+the route changes.
 
 #### Selecting connections, keyboard and screen readers
 

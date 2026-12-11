@@ -21,6 +21,11 @@ const NORMALS: Record<FixedSide, Point> = {
   [VLFixedSideEnum.LEFT]: { x: -1, y: 0 },
 }
 
+/** Outward unit normal of a block side. */
+export function sideNormal(side: FixedSide): Point {
+  return NORMALS[side]
+}
+
 const ALL_SIDES: readonly FixedSide[] = [
   VLFixedSideEnum.TOP,
   VLFixedSideEnum.RIGHT,

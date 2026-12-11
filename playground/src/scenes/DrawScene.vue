@@ -81,8 +81,9 @@ function restartAll() {
     <p class="intro">
       Lines grow from the source port to the target and shrink back.
       <code>draw.play</code> / <code>reverse</code> / <code>pause</code> / <code>restart</code> are per connection.
-      Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS <code>transform</code> (and a
-      transition) — ports and lines include that offset.
+      Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS <code>translate</code> on a
+      <em>parent</em> wrapper (the block itself stays <code>translate: none</code>) — ports and lines follow the live
+      box.
     </p>
 
     <div class="toolbar">
@@ -104,7 +105,9 @@ function restartAll() {
     <div class="canvas">
       <VisualLinker :key="sceneKey" ref="linker" :connections="connections" :config="config">
         <div v-vl-block="'a'" class="card node node-a">Source</div>
-        <div v-vl-block="'b'" class="card node node-b" :class="{ 'is-shifted': shifted }">Target</div>
+        <div class="slide-wrap" :class="{ 'is-on': shifted }">
+          <div v-vl-block="'b'" class="card node node-b">Target</div>
+        </div>
         <div v-vl-block="'c'" class="card node node-c">Dashed</div>
       </VisualLinker>
     </div>
@@ -195,14 +198,21 @@ function restartAll() {
   top: 110px;
 }
 
-.node-b {
+.slide-wrap {
+  position: absolute;
   left: 420px;
   top: 40px;
-  transition: transform 600ms ease;
+  transition: translate 600ms ease;
 }
 
-.node-b.is-shifted {
-  transform: translate(80px, 70px);
+.slide-wrap.is-on {
+  translate: 80px 70px;
+}
+
+.node-b {
+  position: relative;
+  left: 0;
+  top: 0;
 }
 
 .node-c {

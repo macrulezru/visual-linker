@@ -1,13 +1,16 @@
 import { expectTypeOf, test } from 'vitest'
 import { VLConnectionCurveEnum, VLFixedSideEnum, VLMarkerShapeEnum, VLOrientEnum } from '../src'
 import type {
+  BlockDescriptor,
   ConnectionCurve,
   ConnectionDraw,
+  EdgeNudge,
   FixedSide,
   LineOptions,
   MarkerConfig,
   MarkerShape,
   PortDescriptor,
+  PortsConfig,
   PortSide,
 } from '../src'
 
@@ -39,4 +42,12 @@ test('marker orient accepts literals and enum members', () => {
 test('draw is an optional line option', () => {
   expectTypeOf<{ draw: true }>().toMatchTypeOf<LineOptions>()
   expectTypeOf<{ duration: 400 }>().toMatchTypeOf<ConnectionDraw>()
+})
+
+test('nudge is a number or {x,y} on config, block and port', () => {
+  expectTypeOf<8>().toMatchTypeOf<EdgeNudge>()
+  expectTypeOf<{ x: 4; y: -2 }>().toMatchTypeOf<EdgeNudge>()
+  expectTypeOf<{ id: string; nudge: 8 }>().toMatchTypeOf<PortDescriptor>()
+  expectTypeOf<{ id: string; el: HTMLElement; nudge: { x: 4 } }>().toMatchTypeOf<BlockDescriptor>()
+  expectTypeOf<{ nudge: { y: 2 } }>().toMatchTypeOf<PortsConfig>()
 })

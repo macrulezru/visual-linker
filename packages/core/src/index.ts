@@ -5,12 +5,14 @@ export { VLConnectionCurveEnum, VLMarkerShapeEnum, VLFixedSideEnum, VLOrientEnum
 
 export { lightTheme, darkTheme, defineTheme } from './theme'
 export { mergeConfig, patchConfig, mergeMarkerInputs } from './config'
+export { resolveEdgeNudge, applyEdgeNudge } from './nudge'
 export { resolveCollisionOption, separateBox } from './collision'
 export type { CollisionBox } from './collision'
 
 export type {
   PortSide,
   FixedSide,
+  EdgeNudge,
   PortDescriptor,
   BlockDescriptor,
   ConnectionCurve,
