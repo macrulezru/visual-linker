@@ -6,6 +6,15 @@ export type PortSide = FixedSide | `${VLFixedSideEnum.AUTO}`
 
 export type ConnectRole = 'source' | 'target' | 'both' | false
 
+/**
+ * Extra shift of a port's attachment point, after `offset` along the side
+ * and before `clearance` / `endGap`.
+ *
+ * A number is outward along the resolved side's normal (negative = inward).
+ * `{ x, y }` is a CSS-pixel shift in the same space as the layout points.
+ */
+export type EdgeNudge = number | { x?: number; y?: number }
+
 export interface PortDescriptor {
   id: string
   connect?: ConnectRole
@@ -15,6 +24,8 @@ export interface PortDescriptor {
   target?: string | HTMLElement
   side?: PortSide | FixedSide[]
   offset?: number
+  /** Strongest `nudge` layer — see `PortsConfig.nudge`. */
+  nudge?: EdgeNudge
   anchorBlockId?: string
   anchorEl?: HTMLElement
   spread?: PortSpread
@@ -82,6 +93,8 @@ export interface BlockDescriptor {
   portSpread?: PortSpread
   highlightable?: boolean
   stacking?: BlockStacking
+  /** Default `nudge` for every port on this block. Port `nudge` wins. */
+  nudge?: EdgeNudge
 }
 
 export type ConnectionCurve =
@@ -250,6 +263,11 @@ export type PortsConfig = Stateful<PortStyle> & {
   sides?: { source?: PortSide | FixedSide[]; target?: PortSide | FixedSide[] }
   side?: PortSide | FixedSide[]
   offset?: number
+  /**
+   * Instance-wide attachment shift. Overridden by `BlockDescriptor.nudge`,
+   * then `PortDescriptor.nudge`. Object layers merge field by field.
+   */
+  nudge?: EdgeNudge
   spread?: PortSpread
 }
 

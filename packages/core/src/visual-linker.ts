@@ -8,11 +8,13 @@ import {
   DEFAULT_CURVE_GEOMETRY,
   projectedSidePoint,
   resolveAutoSide,
+  sideNormal,
   sidePoint,
   straightPath,
   type CurveGeometryOptions,
   type Point,
 } from './geometry'
+import { applyEdgeNudge, resolveEdgeNudge } from './nudge'
 import {
   computeBranchInfo,
   polylineMidpoint,
@@ -62,6 +64,7 @@ import type {
   ConnectionLayout,
   ConnectionStyle,
   DragBounds,
+  EdgeNudge,
   FixedSide,
   LabelLayout,
   PortDescriptor,
@@ -150,6 +153,8 @@ interface ResolvedEnd {
   proxied: boolean
   anchor?: Point
   fade?: number
+  /** Applied after spread, before clearance / endGap. */
+  nudge?: EdgeNudge
 }
 
 interface Pass {
@@ -248,19 +253,6 @@ function anchorOf(end: { point: Point; anchor?: Point }): Point {
   return end.anchor ?? end.point
 }
 
-function sideNormal(side: FixedSide): Point {
-  switch (side) {
-    case VLFixedSideEnum.TOP:
-      return { x: 0, y: -1 }
-    case VLFixedSideEnum.RIGHT:
-      return { x: 1, y: 0 }
-    case VLFixedSideEnum.BOTTOM:
-      return { x: 0, y: 1 }
-    default:
-      return { x: -1, y: 0 }
-  }
-}
-
 function endpointKey(blockId: string, point: Point): string {
   return `${blockId}:${Math.round(point.x)}:${Math.round(point.y)}`
 }
@@ -317,19 +309,21 @@ function samePorts(a: readonly PortDescriptor[] | undefined, b: readonly PortDes
   return a.every((port, index) => {
     const other = b[index]!
     if (port === other) return true
-    const { spread: spreadA, side: sideA, ...restA } = port
-    const { spread: spreadB, side: sideB, ...restB } = other
+    const { spread: spreadA, side: sideA, nudge: nudgeA, ...restA } = port
+    const { spread: spreadB, side: sideB, nudge: nudgeB, ...restB } = other
     const sameSide = Array.isArray(sideA) && Array.isArray(sideB) ? sameStrings(sideA, sideB) : sideA === sideB
     const sameSpread =
       typeof spreadA === 'object' && typeof spreadB === 'object' ? shallowEqual(spreadA, spreadB) : spreadA === spreadB
-    return sameSide && sameSpread && shallowEqual(restA, restB)
+    const sameNudge =
+      typeof nudgeA === 'object' && typeof nudgeB === 'object' ? shallowEqual(nudgeA, nudgeB) : nudgeA === nudgeB
+    return sameSide && sameSpread && sameNudge && shallowEqual(restA, restB)
   })
 }
 
 function sameDescriptor(a: BlockDescriptor, b: BlockDescriptor): boolean {
   if (a === b) return true
-  const { ports: portsA, portSpread: spreadA, dragBounds: boundsA, ...restA } = a
-  const { ports: portsB, portSpread: spreadB, dragBounds: boundsB, ...restB } = b
+  const { ports: portsA, portSpread: spreadA, dragBounds: boundsA, nudge: nudgeA, ...restA } = a
+  const { ports: portsB, portSpread: spreadB, dragBounds: boundsB, nudge: nudgeB, ...restB } = b
   if (!shallowEqual(restA, restB) || !samePorts(portsA, portsB)) return false
   const spreadSame =
     typeof spreadA === 'object' && typeof spreadB === 'object' ? shallowEqual(spreadA, spreadB) : spreadA === spreadB
@@ -340,7 +334,9 @@ function sameDescriptor(a: BlockDescriptor, b: BlockDescriptor): boolean {
     !(boundsB instanceof HTMLElement)
       ? shallowEqual(boundsA, boundsB)
       : boundsA === boundsB
-  return spreadSame && boundsSame
+  const nudgeSame =
+    typeof nudgeA === 'object' && typeof nudgeB === 'object' ? shallowEqual(nudgeA, nudgeB) : nudgeA === nudgeB
+  return spreadSame && boundsSame && nudgeSame
 }
 
 function signatureOf(value: unknown): string | undefined {
@@ -755,7 +751,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
   }
   syncSelectionListeners()
 
-  const watcher = createResizeWatcher(render)
+  const watcher = createResizeWatcher(render, container)
   watcher.observe(container)
 
   function onViewportChange() {
@@ -962,6 +958,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     const raw = anchorEl
       ? projectedSidePoint(rect, side, targetRect)
       : sidePoint(rect, side, port.offset ?? config.ports?.offset ?? DEFAULT_PORT_OFFSET)
+    const nudge = resolveEdgeNudge(config.ports?.nudge, block.nudge, port.nudge)
     const range: [number, number] = isHorizontalSide(side)
       ? [rect.left - containerRect.left, rect.right - containerRect.left]
       : [rect.top - containerRect.top, rect.bottom - containerRect.top]
@@ -1010,6 +1007,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
       portId,
       proxied,
       fade,
+      nudge,
     }
   }
 
@@ -1047,11 +1045,18 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     return best
   }
 
+  function watchBlock(block: BlockDescriptor, wanted: Set<HTMLElement>) {
+    wanted.add(block.el)
+    for (const port of block.ports ?? []) {
+      if (port.anchorEl) wanted.add(port.anchorEl)
+    }
+  }
+
   function syncObservedElements() {
     const wanted = new Set<HTMLElement>([container])
     const include = (blockId: string) => {
       const block = blocks.get(blockId)
-      if (block) wanted.add(block.el)
+      if (block) watchBlock(block, wanted)
     }
     for (const connection of connections.values()) {
       for (const endpoint of [connection.from, connection.to]) {
@@ -1068,7 +1073,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
           block.ports?.some((port) => port.connect !== false) ||
           (config.interaction?.connect?.from ?? 'port') !== 'port'
         ) {
-          wanted.add(block.el)
+          watchBlock(block, wanted)
         }
       }
     }
@@ -1294,7 +1299,9 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
         const resolved = resolveEndpoint(block.id, port.id, middle, pass, false, sideRole)
         const el = portElement(block, port)
         const handleKey = `${block.id}:${port.id}`
-        const point = resolved ? resolved.point : toLocal(centerOfRect(measure(el)), containerRect)
+        const point = resolved
+          ? applyEdgeNudge(resolved.point, resolved.side, resolved.nudge)
+          : toLocal(centerOfRect(measure(el)), containerRect)
         const side = resolved ? resolved.side : VLFixedSideEnum.RIGHT
         const hidden = !resolved || Boolean(resolved.clipped)
         const fade = resolved?.fade ?? 1
@@ -1304,8 +1311,8 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
           role,
           el,
           handleKey,
-          portKey: resolved ? endpointKey(block.id, resolved.point) : null,
-          point: resolved ? resolved.point : null,
+          portKey: resolved ? endpointKey(block.id, point) : null,
+          point: resolved ? point : null,
           side,
           hidden,
           fade,
@@ -1322,6 +1329,14 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
             fade,
           })
         }
+      }
+    }
+  }
+
+  function applyNudges(items: { from: ResolvedEnd; to: ResolvedEnd }[]) {
+    for (const item of items) {
+      for (const end of [item.from, item.to]) {
+        end.point = applyEdgeNudge(end.point, end.side, end.nudge)
       }
     }
   }
@@ -1435,6 +1450,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     // Pass 1b: spread ports — runs before branching, which then treats each
     // virtual port as its own group (no shared trunk between spread lines).
     applyPortSpread(resolved)
+    applyNudges(resolved)
     applyEndGaps(resolved)
 
     // Pass 2: group 'smoothstep' connections by shared (block, port, side) on

@@ -5,6 +5,7 @@ import type {
   ConnectRole,
   CollisionOption,
   DragBounds,
+  EdgeNudge,
   FixedSide,
   PortDescriptor,
   PortSide,
@@ -33,6 +34,7 @@ export const VL_ATTR = {
   portBlock: 'data-vl-port-block',
   side: 'data-vl-side',
   offset: 'data-vl-offset',
+  nudge: 'data-vl-nudge',
   anchor: 'data-vl-anchor',
   portSpread: 'data-vl-port-spread',
   spread: 'data-vl-spread',
@@ -68,6 +70,8 @@ export interface VisualLinkerBlock {
   connect?: ConnectRole
   /** Overrides `config.stacking.ports` for this block. */
   stacking?: BlockStacking
+  /** Default `nudge` for every port on this block. Port `nudge` wins. */
+  nudge?: EdgeNudge
 }
 
 export interface BlockDirectiveOptions {
@@ -86,6 +90,8 @@ export interface BlockDirectiveOptions {
   connect?: ConnectRole
   /** Overrides `config.stacking.ports` for this block. */
   stacking?: BlockStacking
+  /** Default `nudge` for every port on this block. Port `nudge` wins. */
+  nudge?: EdgeNudge
 }
 /** `v-vl-block="'id'"` or `v-vl-block="{ id, ...options }"`. */
 export type BlockDirectiveValue = string | BlockDirectiveOptions
@@ -164,6 +170,25 @@ function parseNumber(value: string | null): number | undefined {
   return Number.isFinite(parsed) ? parsed : undefined
 }
 
+/** `"8"` → outward 8px; `"4 -2"` / `"4,-2"` → `{ x: 4, y: -2 }`. */
+function parseNudge(value: string | null): EdgeNudge | undefined {
+  if (value === null || value.trim() === '') return undefined
+  const parts = value
+    .trim()
+    .split(/[\s,]+/)
+    .map((part) => Number(part))
+    .filter((part) => Number.isFinite(part))
+  if (parts.length === 1) return parts[0]
+  if (parts.length >= 2) return { x: parts[0], y: parts[1] }
+  return undefined
+}
+
+function sameNudge(a: EdgeNudge | undefined, b: EdgeNudge | undefined): boolean {
+  if (a === b) return true
+  if (typeof a === 'object' && typeof b === 'object' && a && b) return a.x === b.x && a.y === b.y
+  return false
+}
+
 /** `"left"` => one side; `"left right"` / `"left,right"` => a candidate list. */
 function parseSide(value: string | null): PortSide | FixedSide[] | undefined {
   if (!value) return undefined
@@ -235,6 +260,7 @@ export function discoverBlock(el: HTMLElement, id: string): BlockDescriptor {
     portSpread: directive?.portSpread ?? parseSpread(el.getAttribute(VL_ATTR.portSpread)),
     connect: directive?.connect ?? parseConnect(el.getAttribute(VL_ATTR.connect)),
     stacking: directive?.stacking,
+    nudge: directive?.nudge ?? parseNudge(el.getAttribute(VL_ATTR.nudge)),
   }
 }
 
@@ -244,6 +270,7 @@ export function discoverPort(el: HTMLElement, id: string): PortDescriptor {
     target: el,
     side: parseSide(el.getAttribute(VL_ATTR.side)),
     offset: parseNumber(el.getAttribute(VL_ATTR.offset)),
+    nudge: parseNudge(el.getAttribute(VL_ATTR.nudge)),
     anchorBlockId: el.getAttribute(VL_ATTR.anchor) ?? undefined,
     spread: parseSpread(el.getAttribute(VL_ATTR.spread)),
     connect: parseConnect(el.getAttribute(VL_ATTR.connect)),
@@ -278,6 +305,7 @@ export function mergeExplicit(
     portSpread: block.portSpread ?? discovered?.portSpread,
     connect: block.connect ?? discovered?.connect,
     stacking: block.stacking ?? discovered?.stacking,
+    nudge: block.nudge ?? discovered?.nudge,
   }
 }
 
@@ -358,6 +386,7 @@ function samePorts(a: PortDescriptor[] = [], b: PortDescriptor[] = []): boolean 
         port.target === other.target &&
         sameSide(port.side, other.side) &&
         port.offset === other.offset &&
+        sameNudge(port.nudge, other.nudge) &&
         port.anchorBlockId === other.anchorBlockId &&
         port.anchorEl === other.anchorEl &&
         sameSpread(port.spread, other.spread)
@@ -383,6 +412,7 @@ export function sameBlocks(a: readonly BlockDescriptor[], b: readonly BlockDescr
         sameCollision(block.collision, other.collision) &&
         sameSpread(block.portSpread, other.portSpread) &&
         block.stacking?.ports === other.stacking?.ports &&
+        sameNudge(block.nudge, other.nudge) &&
         samePorts(block.ports, other.ports)
       )
     })

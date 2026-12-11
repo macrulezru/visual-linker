@@ -25,7 +25,8 @@ option tuning).
 - **Live discovery** — blocks and ports added, removed or re-marked later (`v-if`, `v-for`, third-party markup) are picked up automatically
 - **Ref/getter-friendly everywhere** — a block's `el`, `dragHandle`, `dragBounds`, and a port's `target`/`anchorEl` all accept a Vue template ref directly
 - **Creating connections** — `@connection-create-request` / `@connection-create-cancel` / `@connect-start`, `connect` on `v-vl-block` / `v-vl-port` (or `data-vl-connect`), and `startConnect` / `completeConnect` / `cancelConnect` / `isConnecting` through a template ref
-- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`
+- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; lines follow a CSS translate on a parent inside the linker as they grow
+- **Port `nudge`** — `config.ports.nudge`, `v-vl-block="{ nudge }"`, `v-vl-port="{ nudge }"` / `data-vl-nudge` (number = outward, `{ x, y }` = CSS px)
 - **Fallback ends and big diagrams** — `fallback` on a connection end, incremental block registry, id-based `connections` diff, `batch` and `stats()`
 - **Three overlay slots** — `#connection-label`, `#port`, `#marker` — HTML content positioned exactly where the engine's own SVG drawing puts each connection/port
 - **`useVisualLinker()`** — the low-level composable, wired straight to a container element you render yourself
@@ -97,7 +98,7 @@ All three methods feed the same registry and can be mixed in one diagram.
 <div v-vl-block="{ id: 'b13', draggable: true, dragHandle: '.title', dragBounds: 'container' }">
   <div class="title">Drag me</div>
   <!-- belongs to the nearest block around it -->
-  <div v-vl-port="{ id: 'row1', side: ['left', 'right'], anchorBlockId: 'b13' }">Row 1</div>
+  <div v-vl-port="{ id: 'row1', side: ['left', 'right'], anchorBlockId: 'b13', nudge: 8 }">Row 1</div>
 </div>
 <!-- or attach a port to a block explicitly -->
 <span v-vl-port="{ id: 'out', block: 'b13' }" />
@@ -107,21 +108,22 @@ All three methods feed the same registry and can be mixed in one diagram.
 
 **2. Data attributes** — no JavaScript at all, handy for server-rendered or third-party markup:
 
-| Attribute                         | On         | Meaning                                                  |
-| --------------------------------- | ---------- | -------------------------------------------------------- |
-| `data-vl-block="id"`              | block      | registers the element as a block                         |
-| `data-vl-draggable`               | block      | `""`/`"true"` → draggable, `"false"` → not               |
-| `data-vl-drag-handle=".sel"`      | block      | drag handle, a selector inside the block                 |
-| `data-vl-drag-bounds="container"` | block      | `container`, or a CSS selector of the fence element      |
-| `data-vl-collision`               | block      | `""`/`"true"` on, `"false"` off, `"20"` → `{ gap: 20 }`  |
-| `data-vl-port="id"`               | port       | registers a port on the nearest block around it          |
-| `data-vl-port-block="id"`         | port       | …or on this block explicitly                             |
-| `data-vl-side="left right"`       | port       | one side, or a space/comma-separated candidate list      |
-| `data-vl-offset="0.3"`            | port       | position along the side, 0..1                            |
-| `data-vl-anchor="id"`             | port       | `anchorBlockId` — draw on that block's border instead    |
-| `data-vl-port-spread="24 8"`      | block      | `portSpread`: `""` on, `"false"` off, or `gap [padding]` |
-| `data-vl-spread="false"`          | port       | the port's own `spread`, same values                     |
-| `data-vl-linker="name"`           | block/port | assign to the `<VisualLinker name="…">` with this name   |
+| Attribute                         | On         | Meaning                                                                     |
+| --------------------------------- | ---------- | --------------------------------------------------------------------------- |
+| `data-vl-block="id"`              | block      | registers the element as a block                                            |
+| `data-vl-draggable`               | block      | `""`/`"true"` → draggable, `"false"` → not                                  |
+| `data-vl-drag-handle=".sel"`      | block      | drag handle, a selector inside the block                                    |
+| `data-vl-drag-bounds="container"` | block      | `container`, or a CSS selector of the fence element                         |
+| `data-vl-collision`               | block      | `""`/`"true"` on, `"false"` off, `"20"` → `{ gap: 20 }`                     |
+| `data-vl-port="id"`               | port       | registers a port on the nearest block around it                             |
+| `data-vl-port-block="id"`         | port       | …or on this block explicitly                                                |
+| `data-vl-side="left right"`       | port       | one side, or a space/comma-separated candidate list                         |
+| `data-vl-offset="0.3"`            | port       | position along the side, 0..1                                               |
+| `data-vl-nudge="8"`               | block/port | attachment shift: `"8"` = 8px out of the side, `"4 -2"` = `{ x: 4, y: -2 }` |
+| `data-vl-anchor="id"`             | port       | `anchorBlockId` — draw on that block's border instead                       |
+| `data-vl-port-spread="24 8"`      | block      | `portSpread`: `""` on, `"false"` off, or `gap [padding]`                    |
+| `data-vl-spread="false"`          | port       | the port's own `spread`, same values                                        |
+| `data-vl-linker="name"`           | block/port | assign to the `<VisualLinker name="…">` with this name                      |
 
 **3. The `blocks` prop** — for refs held in `<script>`, or elements you can't add attributes to:
 
@@ -159,7 +161,7 @@ In page scope the lines are drawn in a `position: fixed` layer covering the view
 | Prop          | Type                     |                                                                                                                                                                           |
 | ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connections` | `ConnectionDescriptor[]` | required                                                                                                                                                                  |
-| `blocks`      | `VisualLinkerBlock[]`    | optional — `id`, `el?` (ref/getter/element/selector), `ports`, `draggable`, `dragHandle`, `dragBounds`, `collision`                                                       |
+| `blocks`      | `VisualLinkerBlock[]`    | optional — `id`, `el?` (ref/getter/element/selector), `ports`, `draggable`, `dragHandle`, `dragBounds`, `collision`, `nudge`                                              |
 | `config`      | `VisualLinkerConfig`     | the diagram's configuration, reactive — merged over the shared defaults; see [`@macrulez/visual-linker-core`](https://www.npmjs.com/package/@macrulez/visual-linker-core) |
 | `scope`       | `'container' \| 'page'`  | default `'container'`                                                                                                                                                     |
 | `name`        | `string`                 | lets elements elsewhere claim this instance via `data-vl-linker` / the directives' `linker`                                                                               |

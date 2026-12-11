@@ -81,7 +81,7 @@ describe('block/port discovery', () => {
               h('div', { class: 'group' }, [
                 h(Panel, () =>
                   withDirectives(h('div', { class: 'row' }), [
-                    [vVlPort, { id: 'row', side: ['left', 'right'], offset: 0.3 }],
+                    [vVlPort, { id: 'row', side: ['left', 'right'], offset: 0.3, nudge: 8 }],
                   ]),
                 ),
               ]),
@@ -100,6 +100,7 @@ describe('block/port discovery', () => {
     expect((group.ports![0]!.target as HTMLElement).classList.contains('row')).toBe(true)
     expect(group.ports![0]!.side).toEqual(['left', 'right'])
     expect(group.ports![0]!.offset).toBe(0.3)
+    expect(group.ports![0]!.nudge).toBe(8)
     expect((group.ports![1]!.target as HTMLElement).classList.contains('elsewhere')).toBe(true)
   })
 
@@ -117,6 +118,7 @@ describe('block/port discovery', () => {
                 'data-vl-drag-handle': '.title',
                 'data-vl-drag-bounds': 'container',
                 'data-vl-collision': '20',
+                'data-vl-nudge': '6',
               },
               [
                 h('div', { class: 'title' }),
@@ -124,6 +126,7 @@ describe('block/port discovery', () => {
                   'data-vl-port': 'p',
                   'data-vl-side': 'left right',
                   'data-vl-offset': '0.25',
+                  'data-vl-nudge': '4 -2',
                   'data-vl-anchor': 'b',
                 }),
               ],
@@ -140,7 +143,14 @@ describe('block/port discovery', () => {
     expect(b.dragHandle).toBe('.title')
     expect(b.dragBounds).toBe('container')
     expect(b.collision).toEqual({ gap: 20 })
-    expect(b.ports![0]).toMatchObject({ id: 'p', side: ['left', 'right'], offset: 0.25, anchorBlockId: 'b' })
+    expect(b.nudge).toBe(6)
+    expect(b.ports![0]).toMatchObject({
+      id: 'p',
+      side: ['left', 'right'],
+      offset: 0.25,
+      nudge: { x: 4, y: -2 },
+      anchorBlockId: 'b',
+    })
 
     const c = byId(lastBlocks(), 'c')!
     expect(c.draggable).toBe(false)

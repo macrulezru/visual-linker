@@ -48,7 +48,7 @@ export default defineNuxtConfig({
   modules: ['@macrulez/visual-linker-nuxt'],
   visualLinker: {
     lines: { curve: 'smoothstep' },
-    ports: { show: true },
+    ports: { show: true, nudge: 8 },
   },
 })
 ```
