@@ -95,6 +95,11 @@ export interface BlockDescriptor {
   stacking?: BlockStacking
   /** Default `nudge` for every port on this block. Port `nudge` wins. */
   nudge?: EdgeNudge
+  /**
+   * Default stroke opacity for connections **from** this block.
+   * Weaker than `ConnectionDescriptor.style.opacity`, stronger than `lines.opacity`.
+   */
+  opacity?: number
 }
 
 export type ConnectionCurve =
@@ -153,6 +158,11 @@ export interface LineStyle {
   color?: string
   width?: number
   dashed?: boolean
+  /**
+   * Static stroke opacity, 0..1. Independent of `draw` — a connector can be
+   * translucent without a grow/shrink animation. Layers, weakest to strongest:
+   * `lines.opacity` → source `BlockDescriptor.opacity` → `style.opacity`.
+   */
   opacity?: number
 }
 
@@ -166,10 +176,30 @@ export interface ConnectionFlow {
   width?: number
 }
 
+/**
+ * Start and end opacity of a draw fade. Off unless `ConnectionDraw.opacity` is set.
+ * `true` is `{ from: 0, to: 1 }`.
+ */
+export interface ConnectionDrawOpacity {
+  /** Opacity at the start of the animation (progress 0). Default 0. Clamped to 0..1. */
+  from?: number
+  /** Opacity at the end of the animation (progress 1). Default 1. Clamped to 0..1. */
+  to?: number
+}
+
 /** Grow/shrink a connector from source to target. Off unless requested. */
 export interface ConnectionDraw {
   /** Full grow or shrink time, milliseconds. Default 400. */
   duration?: number
+  /**
+   * Fade the visible stroke (and markers / flow) with draw progress.
+   * Off unless requested. `true` is `{ from: 0, to: 1 }`.
+   * `{ from, to }` are first-class start (progress 0) and end (progress 1)
+   * opacities, clamped 0..1, and merge field-by-field like other style fields.
+   * `false` on a connection opts out of a group-level setting.
+   * Independent of static `LineStyle.opacity`, which the fade multiplies.
+   */
+  opacity?: boolean | ConnectionDrawOpacity
 }
 
 export type JumpsOption = boolean | { radius?: number }
@@ -211,6 +241,9 @@ export interface LineOptions {
   /**
    * Grow the stroke from the source port to the target (and shrink it back).
    * Off by default; `true` auto-plays when the connection is first drawn.
+   * `opacity` on the object is the draw fade (`true` = 0→1, or `{ from, to }`);
+   * off unless requested. Omit it for 0.5.1 mask-only draw. Static stroke
+   * translucency is `LineStyle.opacity`, not this field.
    */
   draw?: boolean | ConnectionDraw
   bezier?: BezierConfig

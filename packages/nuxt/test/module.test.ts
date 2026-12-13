@@ -92,6 +92,7 @@ describe('@macrulez/visual-linker-nuxt module', () => {
         hover: { color: 'red' },
         bezier: { curvature: 0.8 },
         jumps: { radius: 6 },
+        draw: { duration: 400, opacity: { from: 0, to: 1 } },
       },
       markers: { end: { shape: 'arrow', hover: { size: 10 } }, sizes: { arrow: 8 } },
       ports: { radius: 5, spread: { gap: 20 } },
@@ -116,5 +117,17 @@ describe('@macrulez/visual-linker-nuxt module', () => {
     config.lines.color = 'blue'
 
     expect(nuxt.options.runtimeConfig.public.visualLinker).toEqual({ lines: { color: 'red' } })
+  })
+
+  it('accepts JSON-serializable lines.draw.opacity in module options', async () => {
+    const { default: visualLinkerModule } = await import('../src/module')
+    const nuxt = createMockNuxt()
+    const config = { lines: { draw: { duration: 400, opacity: true } } }
+
+    // @ts-expect-error the mocked defineNuxtModule returns a plain callable, matching the runtime shape
+    visualLinkerModule(config, nuxt)
+
+    expect(nuxt.options.runtimeConfig.public.visualLinker).toEqual(config)
+    expect(() => JSON.stringify(nuxt.options.runtimeConfig.public.visualLinker)).not.toThrow()
   })
 })

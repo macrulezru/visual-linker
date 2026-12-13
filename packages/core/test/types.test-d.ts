@@ -4,9 +4,11 @@ import type {
   BlockDescriptor,
   ConnectionCurve,
   ConnectionDraw,
+  ConnectionDrawOpacity,
   EdgeNudge,
   FixedSide,
   LineOptions,
+  LineStyle,
   MarkerConfig,
   MarkerShape,
   PortDescriptor,
@@ -42,6 +44,10 @@ test('marker orient accepts literals and enum members', () => {
 test('draw is an optional line option', () => {
   expectTypeOf<{ draw: true }>().toMatchTypeOf<LineOptions>()
   expectTypeOf<{ duration: 400 }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ duration: 400; opacity: true }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ from: 0; to: 1 }>().toMatchTypeOf<ConnectionDrawOpacity>()
+  expectTypeOf<{ opacity: { from: 0.2; to: 0.8 } }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ opacity: false }>().toMatchTypeOf<ConnectionDraw>()
 })
 
 test('nudge is a number or {x,y} on config, block and port', () => {
@@ -50,4 +56,9 @@ test('nudge is a number or {x,y} on config, block and port', () => {
   expectTypeOf<{ id: string; nudge: 8 }>().toMatchTypeOf<PortDescriptor>()
   expectTypeOf<{ id: string; el: HTMLElement; nudge: { x: 4 } }>().toMatchTypeOf<BlockDescriptor>()
   expectTypeOf<{ nudge: { y: 2 } }>().toMatchTypeOf<PortsConfig>()
+})
+
+test('static line opacity is on lines, the source block, and connection style', () => {
+  expectTypeOf<{ opacity: 0.4 }>().toMatchTypeOf<LineStyle>()
+  expectTypeOf<{ id: string; el: HTMLElement; opacity: 0.4 }>().toMatchTypeOf<BlockDescriptor>()
 })

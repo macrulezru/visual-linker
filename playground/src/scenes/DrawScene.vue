@@ -20,14 +20,23 @@ const linker = ref<{
 const duration = ref(600)
 const dashed = ref(true)
 const autoplay = ref(true)
+const fade = ref(true)
+const fadeFrom = ref(0)
+const fadeTo = ref(1)
 const shifted = ref(false)
 const resets = ref(0)
+
+function drawConfig() {
+  if (!autoplay.value) return false
+  if (!fade.value) return { duration: duration.value }
+  return { duration: duration.value, opacity: { from: fadeFrom.value, to: fadeTo.value } }
+}
 
 const config = computed<VisualLinkerConfig>(() => ({
   lines: {
     curve: VLConnectionCurveEnum.BEZIER,
     width: 2.5,
-    draw: autoplay.value ? { duration: duration.value } : false,
+    draw: drawConfig(),
   },
   markers: { end: { shape: VLMarkerShapeEnum.ARROW } },
   interaction: { hover: true },
@@ -41,7 +50,7 @@ const connections = computed<ConnectionDescriptor[]>(() => [
     style: {
       color: '#2e8b57',
       dashed: dashed.value,
-      draw: autoplay.value ? { duration: duration.value } : undefined,
+      draw: autoplay.value ? drawConfig() || undefined : undefined,
     },
   },
   {
@@ -51,12 +60,12 @@ const connections = computed<ConnectionDescriptor[]>(() => [
     style: {
       color: '#e0526c',
       dashed: true,
-      draw: autoplay.value ? { duration: duration.value } : undefined,
+      draw: autoplay.value ? drawConfig() || undefined : undefined,
     },
   },
 ])
 
-const sceneKey = computed(() => `${autoplay.value}-${resets.value}`)
+const sceneKey = computed(() => `${autoplay.value}-${fade.value}-${resets.value}`)
 
 function playAll() {
   linker.value?.draw.play('ab')
@@ -80,10 +89,14 @@ function restartAll() {
   <section class="scene">
     <p class="intro">
       Lines grow from the source port to the target and shrink back.
-      <code>draw.play</code> / <code>reverse</code> / <code>pause</code> / <code>restart</code> are per connection.
-      Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS <code>translate</code> on a
-      <em>parent</em> wrapper (the block itself stays <code>translate: none</code>) — ports and lines follow the live
-      box.
+      <code>draw.play</code> / <code>reverse</code> / <code>pause</code> / <code>restart</code> are per connection. Set
+      <code>opacity: { from, to }</code> to fade the stroke (and its markers) between those ends as it grows (<code
+        >true</code
+      >
+      is 0→1). Static line opacity is a separate layer (<code>lines.opacity</code> / block / <code>style.opacity</code>)
+      and does not need draw. Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS
+      <code>translate</code> on a <em>parent</em> wrapper (the block itself stays <code>translate: none</code>) — ports
+      and lines follow the live box.
     </p>
 
     <div class="toolbar">
@@ -97,6 +110,17 @@ function restartAll() {
         <span>{{ duration }}ms</span>
       </label>
       <label><input v-model="dashed" type="checkbox" /> dashed (green)</label>
+      <label><input v-model="fade" type="checkbox" /> fade opacity</label>
+      <label>
+        from
+        <input v-model.number="fadeFrom" type="range" min="0" max="1" step="0.05" :disabled="!fade" />
+        <span>{{ fadeFrom }}</span>
+      </label>
+      <label>
+        to
+        <input v-model.number="fadeTo" type="range" min="0" max="1" step="0.05" :disabled="!fade" />
+        <span>{{ fadeTo }}</span>
+      </label>
       <label><input v-model="autoplay" type="checkbox" /> autoplay new lines</label>
       <button type="button" @click="shifted = !shifted">{{ shifted ? 'reset' : 'slide' }} CSS transform</button>
       <button type="button" @click="resets++">remount</button>

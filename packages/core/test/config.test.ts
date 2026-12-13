@@ -110,10 +110,42 @@ describe('resolveLines', () => {
     expect(resolveLines({ draw: { duration: 500 } }, { draw: false }).draw).toBe(false)
   })
 
+  it('merges draw duration and opacity field-by-field, including draw: true as {}', () => {
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: { duration: 400 } }).draw).toEqual({
+      duration: 400,
+      opacity: true,
+    })
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: { opacity: false } }).draw).toEqual({
+      duration: 500,
+      opacity: false,
+    })
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: true }).draw).toEqual({
+      duration: 500,
+      opacity: true,
+    })
+  })
+
   it('returns the group config as is without a connection style', () => {
     const group: LinesConfig = { color: 'red' }
     expect(resolveLines(group, undefined)).toBe(group)
     expect(resolveLines(undefined, undefined)).toEqual({})
+  })
+
+  it('merges static opacity config → kind → source block → connection, like other style fields', () => {
+    expect(resolveLines({ opacity: 1 }, undefined, undefined, { opacity: 0.4 }).opacity).toBe(0.4)
+    expect(resolveLines({ opacity: 1, kinds: { k: { opacity: 0.5 } } }, undefined, 'k', { opacity: 0.3 }).opacity).toBe(
+      0.3,
+    )
+    expect(
+      resolveLines({ opacity: 1, kinds: { k: { opacity: 0.5 } } }, { opacity: 0.9 }, 'k', { opacity: 0.3 }).opacity,
+    ).toBe(0.9)
+    expect(resolveLines({ opacity: 1 }, { color: 'red' }, undefined, { opacity: 0.4 })).toMatchObject({
+      color: 'red',
+      opacity: 0.4,
+    })
+    expect(resolveLines({ opacity: 1, draw: { duration: 400 } }, undefined, undefined, { opacity: 0.4 }).draw).toEqual({
+      duration: 400,
+    })
   })
 })
 

@@ -25,7 +25,7 @@ option tuning).
 - **Live discovery** — blocks and ports added, removed or re-marked later (`v-if`, `v-for`, third-party markup) are picked up automatically
 - **Ref/getter-friendly everywhere** — a block's `el`, `dragHandle`, `dragBounds`, and a port's `target`/`anchorEl` all accept a Vue template ref directly
 - **Creating connections** — `@connection-create-request` / `@connection-create-cancel` / `@connect-start`, `connect` on `v-vl-block` / `v-vl-port` (or `data-vl-connect`), and `startConnect` / `completeConnect` / `cancelConnect` / `isConnecting` through a template ref
-- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; lines follow a CSS translate on a parent inside the linker as they grow
+- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; set `ConnectionDraw.opacity: true` (`{ from: 0, to: 1 }`) or `{ from, to }` to fade the stroke with the same progress; static line opacity is `config.lines.opacity` / `v-vl-block="{ opacity }"` / `style.opacity` (no draw required); lines follow a CSS translate on a parent inside the linker as they grow
 - **Port `nudge`** — `config.ports.nudge`, `v-vl-block="{ nudge }"`, `v-vl-port="{ nudge }"` / `data-vl-nudge` (number = outward, `{ x, y }` = CSS px)
 - **Fallback ends and big diagrams** — `fallback` on a connection end, incremental block registry, id-based `connections` diff, `batch` and `stats()`
 - **Three overlay slots** — `#connection-label`, `#port`, `#marker` — HTML content positioned exactly where the engine's own SVG drawing puts each connection/port
@@ -120,6 +120,7 @@ All three methods feed the same registry and can be mixed in one diagram.
 | `data-vl-side="left right"`       | port       | one side, or a space/comma-separated candidate list                         |
 | `data-vl-offset="0.3"`            | port       | position along the side, 0..1                                               |
 | `data-vl-nudge="8"`               | block/port | attachment shift: `"8"` = 8px out of the side, `"4 -2"` = `{ x: 4, y: -2 }` |
+| `data-vl-opacity="0.5"`           | block      | default stroke opacity for connections from this block (0..1)               |
 | `data-vl-anchor="id"`             | port       | `anchorBlockId` — draw on that block's border instead                       |
 | `data-vl-port-spread="24 8"`      | block      | `portSpread`: `""` on, `"false"` off, or `gap [padding]`                    |
 | `data-vl-spread="false"`          | port       | the port's own `spread`, same values                                        |
@@ -161,7 +162,7 @@ In page scope the lines are drawn in a `position: fixed` layer covering the view
 | Prop          | Type                     |                                                                                                                                                                           |
 | ------------- | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `connections` | `ConnectionDescriptor[]` | required                                                                                                                                                                  |
-| `blocks`      | `VisualLinkerBlock[]`    | optional — `id`, `el?` (ref/getter/element/selector), `ports`, `draggable`, `dragHandle`, `dragBounds`, `collision`, `nudge`                                              |
+| `blocks`      | `VisualLinkerBlock[]`    | optional — `id`, `el?` (ref/getter/element/selector), `ports`, `draggable`, `dragHandle`, `dragBounds`, `collision`, `nudge`, `opacity`                                   |
 | `config`      | `VisualLinkerConfig`     | the diagram's configuration, reactive — merged over the shared defaults; see [`@macrulez/visual-linker-core`](https://www.npmjs.com/package/@macrulez/visual-linker-core) |
 | `scope`       | `'container' \| 'page'`  | default `'container'`                                                                                                                                                     |
 | `name`        | `string`                 | lets elements elsewhere claim this instance via `data-vl-linker` / the directives' `linker`                                                                               |

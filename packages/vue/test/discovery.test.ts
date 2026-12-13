@@ -177,6 +177,27 @@ describe('block/port discovery', () => {
     expect(a.ports![0]!.target).toBe(rowRef.value)
   })
 
+  it('reads `opacity` from the directive, a data attribute and a `blocks` entry, in that order of weakness', async () => {
+    mount(
+      defineComponent({
+        setup: () => () =>
+          h(VisualLinker, { connections: [], blocks: [{ id: 'c', opacity: 0.9 }] }, () => [
+            withDirectives(h('div'), [[vVlBlock, { id: 'a', opacity: 0.4 }]]),
+            h('div', { 'data-vl-block': 'b', 'data-vl-opacity': '0.3' }),
+            h('div', { 'data-vl-block': 'c', 'data-vl-opacity': '0.2' }),
+            h('div', { 'data-vl-block': 'd' }),
+          ]),
+      }),
+      { attachTo: document.body },
+    )
+    await settle()
+
+    expect(byId(lastBlocks(), 'a')!.opacity).toBe(0.4)
+    expect(byId(lastBlocks(), 'b')!.opacity).toBe(0.3)
+    expect(byId(lastBlocks(), 'c')!.opacity).toBe(0.9)
+    expect(byId(lastBlocks(), 'd')!.opacity).toBeUndefined()
+  })
+
   it('reads `highlightable` from the directive, a data attribute and a `blocks` entry, in that order of weakness', async () => {
     mount(
       defineComponent({
