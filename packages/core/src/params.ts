@@ -101,7 +101,7 @@ export const DEFAULT_MARKER_STROKE_WIDTH = 1
 
 // --- SVG default look (svg-layer.ts: DEFAULT_STYLE CSS custom-property fallbacks) ---
 // Each has a matching `--vl-*` CSS variable a consumer can override from outside
-// without touching these — see TECH_SPEC.md §7. The DEFAULT_PORT_* constants
+// without touching these — see docs/TECH_SPEC.md §7. The DEFAULT_PORT_* constants
 // are also each mirrored by a VisualLinkerConfig.ports field
 // (visual-linker.ts), for a typed JS-level override instead of plain CSS.
 

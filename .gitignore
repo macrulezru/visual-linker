@@ -6,6 +6,7 @@ coverage
 .vite
 docs/*
 !docs/PERFORMANCE.md
+!docs/TECH_SPEC.md
 test-results
 playwright-report
 perf/results.json

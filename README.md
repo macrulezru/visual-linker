@@ -27,7 +27,7 @@ measures it and draws the lines.
 - **A typed event API** — drag/hover/click events, plus a per-render `layout` event carrying every connection's and port's resolved geometry, for building your own overlay content
 - **Per-connection styling** — color, width, dashed, start/end markers (four built-in shapes or custom SVG), and a distinct look for the hover, selected and focus states — all one structured configuration (`theme`, `lines`, `markers`, `ports`, `labels`, `blocks`, `interaction`, `performance`), overridable per connection and changeable at runtime, with ready-made light/dark themes
 - **Creating connections** — the user drags from port to port, clicks two ports, or uses the keyboard; the library reports `connection:create-request` and your code decides (`interaction.connect`, off by default)
-- **Draw-on / draw-off** — grow a connector from source to target, shrink it back, pause or restart it (`draw.play` / `reverse` / `pause` / `restart`); optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and labels with the same progress; optional `easing` (CSS cubic-bezier), `maskWidth: 'auto'` on short edges, and `fps` as stop-motion only (omit = linear vsync rAF); static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` without using draw; dashed strokes stay dashed, and the reveal follows the live path while a block or ancestor is translating
+- **Draw-on / draw-off** — grow a connector from source to target, shrink it back, pause or restart it (`draw.play` / `reverse` / `pause` / `restart`); optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and labels with the same progress; optional `easing` (CSS cubic-bezier), `maskWidth: 'auto'` on short edges, and `fps` as stop-motion only (omit = linear vsync rAF); static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` without using draw; dashed strokes stay dashed, and the reveal follows the live path while a block or ancestor is translating. See [Draw gotchas](#draw-gotchas-054) and [`docs/TECH_SPEC.md`](docs/TECH_SPEC.md) §3.11.
 - **Port `nudge`** — shift where a line meets a block (`ports.nudge`, per block, or per port): a number is outward along the side, `{ x, y }` is CSS pixels
 - **Fallback ends** — a connection whose block is collapsed or not rendered is drawn to its nearest visible ancestor, in a `proxied` state you can style
 - **Built for hundreds of blocks** — only changed lines are redrawn, blocks without connections cost nothing, `batch()` groups changes, `performance.cull` skips lines nobody can see, `getStats()` shows what happened
@@ -168,9 +168,22 @@ Every connected line follows in real time — no manual `refresh()`/re-render ca
 
 ---
 
+## Draw gotchas (0.5.4)
+
+- Progress is **arc length** — a bezier is not even in screen space (slow near the ports, faster on the bow).
+- Mask 64 is large on short edges; `maskWidth: 'auto'` exists (`max(width * 8, 8)`). Omit = 64.
+- Easing is optional; omit / `linear` = 0.5.3 linear time. Reverse uses the same `ease(u)` on `lerp(from, to, …)`.
+- The engine is vsync `requestAnimationFrame`. **`fps` is stop-motion, not a smoother** and not a paint budget when unset.
+- Do not re-render the app from the `draw` event except overlay slots — Vue `#port` / `#marker` / `#connection-label` already patch `opacity` in place.
+
+Omit `easing` / `maskWidth` / `fps` and draw is byte-identical to 0.5.3. Full spec: [`docs/TECH_SPEC.md`](docs/TECH_SPEC.md).
+
+---
+
 ## Documentation & links
 
 - 📖 **Full documentation:** [npm.vuecraft.ru/en/packages/visual-linker](https://npm.vuecraft.ru/en/packages/visual-linker/guide/overview.html)
+- 📐 **In-repo spec (0.5.4 draw):** [`docs/TECH_SPEC.md`](docs/TECH_SPEC.md)
 - 🌐 **VueCraft:** [vuecraft.ru/en](https://vuecraft.ru/en)
 - 👤 **Author:** [macrulez.ru/en](https://macrulez.ru/en)
 - 💻 **GitHub:** [macrulezru/visual-linker](https://github.com/macrulezru/visual-linker)
