@@ -154,6 +154,9 @@ export const VisualLinker = defineComponent({
     const scanTick = ref(0)
     const connectionLayouts = shallowRef<ConnectionLayout[]>([])
     const portLayouts = shallowRef<PortLayout[]>([])
+    const drawTick = ref(0)
+    const connectionDraw = new Map<string, { progress: number; opacity: number }>()
+    const portDraw = new Map<string, number>()
     let lastBlocks: BlockDescriptor[] = []
     let unsubscribes: (() => void)[] = []
     let observer: MutationObserver | null = null
@@ -262,6 +265,21 @@ export const VisualLinker = defineComponent({
           created.on('layout', ({ connections: layouts, ports }) => {
             connectionLayouts.value = layouts
             portLayouts.value = ports
+            const live = new Set(layouts.map((layout) => layout.id))
+            for (const id of [...connectionDraw.keys()]) if (!live.has(id)) connectionDraw.delete(id)
+            for (const layout of layouts) {
+              if (layout.draw) connectionDraw.set(layout.id, layout.draw)
+            }
+            const livePorts = new Set((ports ?? []).map((port) => port.key))
+            for (const key of [...portDraw.keys()]) if (!livePorts.has(key)) portDraw.delete(key)
+            for (const port of ports ?? []) {
+              portDraw.set(port.key, port.opacity ?? 1)
+            }
+          }),
+          created.on('draw', (payload) => {
+            connectionDraw.set(payload.id, { progress: payload.progress, opacity: payload.opacity })
+            for (const port of payload.ports) portDraw.set(port.key, port.opacity)
+            drawTick.value++
           }),
         ]
         engine.value = created
@@ -338,6 +356,31 @@ export const VisualLinker = defineComponent({
       engine.value = null
     })
 
+    function connectionDrawOf(id: string, layout?: ConnectionLayout) {
+      void drawTick.value
+      return connectionDraw.get(id) ?? layout?.draw
+    }
+
+    function portSlotOpacity(port: PortLayout): number {
+      void drawTick.value
+      return portDraw.get(port.key) ?? port.opacity ?? 1
+    }
+
+    function labelSlotDraw(layout: ConnectionLayout, along = 0.5): { opacity: number; progress?: number } {
+      const draw = connectionDrawOf(layout.id, layout)
+      const factor = draw?.opacity ?? 1
+      const progress = draw?.progress
+      const opacity = progress !== undefined && progress < along - 1e-4 && factor < 1 - 1e-4 ? 0 : factor
+      return progress === undefined ? { opacity } : { opacity, progress }
+    }
+
+    function markerHidden(position: 'start' | 'end', layout: ConnectionLayout): boolean {
+      const draw = connectionDrawOf(layout.id, layout)
+      if (!draw) return false
+      if (position === 'start') return draw.progress <= 1e-3
+      return draw.progress < 1 - 1e-3
+    }
+
     function renderOverlay(): VNode | null {
       // Only built when at least one of these slots is actually used — an
       // HTML overlay sibling to the SVG (arbitrary Vue content can't render
@@ -347,6 +390,7 @@ export const VisualLinker = defineComponent({
       const portSlot = slots['port']
       const markerSlot = slots['marker']
       const children: VNode[] = []
+      void drawTick.value
 
       if (labelSlot) {
         const labelBox = (key: string, point: { x: number; y: number }, rotation: number) => ({
@@ -371,6 +415,7 @@ export const VisualLinker = defineComponent({
               if (placed.text) continue
               const label = connection.labels.find((candidate) => candidate.id === placed.id)
               if (!label) continue
+              const draw = labelSlotDraw(layout, placed.position ?? 0.5)
               children.push(
                 h(
                   'div',
@@ -383,6 +428,8 @@ export const VisualLinker = defineComponent({
                     rotation: placed.rotation,
                     from: layout.from,
                     to: layout.to,
+                    opacity: draw.opacity,
+                    ...(draw.progress !== undefined ? { progress: draw.progress } : {}),
                   }),
                 ),
               )
@@ -391,11 +438,19 @@ export const VisualLinker = defineComponent({
           }
 
           // No `labels`: the original single label at the line's midpoint.
+          const draw = labelSlotDraw(layout, 0.5)
           children.push(
             h(
               'div',
               labelBox(`label:${layout.id}`, layout.mid, 0),
-              labelSlot({ connection, point: layout.mid, from: layout.from, to: layout.to }),
+              labelSlot({
+                connection,
+                point: layout.mid,
+                from: layout.from,
+                to: layout.to,
+                opacity: draw.opacity,
+                ...(draw.progress !== undefined ? { progress: draw.progress } : {}),
+              }),
             ),
           )
         }
@@ -421,6 +476,7 @@ export const VisualLinker = defineComponent({
                 blockId: port.blockId,
                 portId: port.portId,
                 point: port.point,
+                opacity: portSlotOpacity(port),
                 ...(port.role !== undefined ? { role: port.role } : {}),
                 ...(port.connected !== undefined ? { connected: port.connected } : {}),
                 ...(port.state !== undefined ? { state: port.state } : {}),
@@ -446,7 +502,8 @@ export const VisualLinker = defineComponent({
             const explicit =
               mergeMarkerInputs(markerConfig?.[position], connection.style?.markers?.[position]) !== undefined
             // A clipped end is pinned to a scroller's edge, not a real endpoint.
-            if (explicit || clipped) continue
+            if (explicit || clipped || markerHidden(position, layout)) continue
+            const draw = connectionDrawOf(layout.id, layout)
             children.push(
               h(
                 'div',
@@ -461,7 +518,13 @@ export const VisualLinker = defineComponent({
                     pointerEvents: 'auto',
                   },
                 },
-                markerSlot({ connection, position, point, angle }),
+                markerSlot({
+                  connection,
+                  position,
+                  point,
+                  angle,
+                  opacity: draw?.opacity ?? 1,
+                }),
               ),
             )
           }

@@ -192,12 +192,14 @@ export interface ConnectionDraw {
   /** Full grow or shrink time, milliseconds. Default 400. */
   duration?: number
   /**
-   * Fade the visible stroke (and markers / flow) with draw progress.
-   * Off unless requested. `true` is `{ from: 0, to: 1 }`.
+   * Fade the visible stroke, flow, markers, port dots, and engine labels
+   * with draw progress. Vue overlay slots receive the same multiplier as
+   * `opacity`. Off unless requested. `true` is `{ from: 0, to: 1 }`.
    * `{ from, to }` are first-class start (progress 0) and end (progress 1)
    * opacities, clamped 0..1, and merge field-by-field like other style fields.
    * `false` on a connection opts out of a group-level setting.
    * Independent of static `LineStyle.opacity`, which the fade multiplies.
+   * The hit path is not faded.
    */
   opacity?: boolean | ConnectionDrawOpacity
 }
@@ -242,7 +244,8 @@ export interface LineOptions {
    * Grow the stroke from the source port to the target (and shrink it back).
    * Off by default; `true` auto-plays when the connection is first drawn.
    * `opacity` on the object is the draw fade (`true` = 0→1, or `{ from, to }`);
-   * off unless requested. Omit it for 0.5.1 mask-only draw. Static stroke
+   * off unless requested. When on, it also fades port dots and engine labels
+   * (Vue slots get `opacity`). Omit it for 0.5.1 mask-only draw. Static stroke
    * translucency is `LineStyle.opacity`, not this field.
    */
   draw?: boolean | ConnectionDraw
@@ -438,6 +441,8 @@ export interface LabelLayout {
   point: Point
   angle: number
   rotation: number
+  /** Resolved 0..1 along the path (start/end use the 24px inset). */
+  position?: number
   text?: string
   className?: string
 }
@@ -464,6 +469,8 @@ export interface ConnectionLayout {
   fromClipped?: boolean
   toClipped?: boolean
   proxied?: { from?: boolean; to?: boolean }
+  /** Present while this connection has a draw state (mask / play / reverse). */
+  draw?: { progress: number; opacity: number }
 }
 
 export interface PortLayout {
@@ -475,6 +482,8 @@ export interface PortLayout {
   connected?: number
   state?: 'idle' | ConnectPortState
   hovered?: boolean
+  /** Draw `pointFactor` when it is not 1. */
+  opacity?: number
 }
 
 export interface VisualLinkerEventMap {
@@ -489,6 +498,17 @@ export interface VisualLinkerEventMap {
   'connection:selectionchange': { selectedIds: string[] }
   'connection:delete-request': { connections: ConnectionDescriptor[] }
   layout: { connections: ConnectionLayout[]; ports: PortLayout[] }
+  /**
+   * Fired from the draw rAF (and play/reverse/pause/restart), not from a full
+   * layout pass. `opacity` is the connection fade factor; `ports` are the
+   * physical points this id occupies.
+   */
+  draw: {
+    id: string
+    progress: number
+    opacity: number
+    ports: { key: string; opacity: number }[]
+  }
   'connect:start': { from: ConnectionEndpoint; via: ConnectVia | 'api' }
   'connect:candidate': { from: ConnectionEndpoint; candidate: ConnectionEndpoint | null; valid: boolean }
   'connection:create-request': {

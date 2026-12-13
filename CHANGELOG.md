@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.5.3
+
+### Draw fade covers ports and labels
+
+`ConnectionDraw.opacity` now fades every visible decoration of that
+connection, on the same rAF clock as the stroke: built-in `.vl-port`
+dots, engine labels, and Vue `#port` / `#marker` / `#connection-label`
+slot `opacity`. No new flags — opt-in remains `opacity: true` /
+`{ from, to }`. Omitting it is byte-identical to 0.5.2.
+
+A physical port shared by several connections uses the **max** factor of
+its occupants, so a hub dot next to a resting line stays opaque. The
+target port is not gated on progress 1 (unlike the end marker). Engine
+labels wait until `progress >= position` along the path. `ports.fadeEdge`
+still multiplies, independently. Hit path and connect handles are
+unchanged.
+
+The `layout` event may include `draw: { progress, opacity }` on a
+connection that has a draw state, and `opacity` on a `PortLayout` when
+the point factor is not 1. Vue slots always receive `opacity` (1 when
+fade is off).
+
 ## 0.5.2
 
 ### Draw opacity fade

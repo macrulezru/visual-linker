@@ -59,6 +59,8 @@ describe('path sampling', () => {
     expect(down.point.y).toBeCloseTo(50)
     expect(down.rotation).toBe(90)
     expect(layoutLabel({ id: 'a', position: 'middle' }, straight).rotation).toBe(0)
+    expect(layoutLabel({ id: 'a', position: 'middle' }, straight).position).toBeCloseTo(0.5)
+    expect(layoutLabel({ id: 'a', position: 'start' }, straight).position).toBeCloseTo(0.24)
   })
 
   it('flattens a bezier into points that start and end on the endpoints', () => {

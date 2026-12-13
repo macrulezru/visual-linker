@@ -547,6 +547,9 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
         const handle = handleByKey(key)
         if (handle) connect.handleClick(handle, event)
       },
+      onDrawPaint(payload) {
+        emit('draw', payload)
+      },
     },
     () => config,
   )
@@ -1402,6 +1405,19 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     return handleKey ? (handleStates.get(handleKey) ?? null) : null
   }
 
+  function attachDrawLayout(connections: ConnectionLayout[], ports: PortLayout[]) {
+    for (const layout of connections) {
+      const snap = svg.drawSnapshot(layout.id)
+      if (snap) layout.draw = snap
+      else delete layout.draw
+    }
+    for (const entry of ports) {
+      const factor = svg.portPointFactor(entry.key)
+      if (factor < 1 - 1e-4) entry.opacity = factor
+      else delete entry.opacity
+    }
+  }
+
   function decoratePorts(base: PortLayout[]): PortLayout[] {
     const extended = connectEnabled() || showMode() === 'all'
     return base.map((entry) => {
@@ -1858,6 +1874,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
               point: label.point,
               rotation: label.rotation,
               text: label.text,
+              ...(label.position !== undefined ? { along: label.position } : {}),
               ...(label.className ? { className: label.className } : {}),
             })
           }
@@ -2024,6 +2041,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     lastLayoutConnections = connectionLayouts
     svg.resize(containerRect.width, containerRect.height)
     stats.rendered = svg.update(paths, portInputs, labelInputs)
+    attachDrawLayout(connectionLayouts, portLayouts)
     syncHandles()
     connect.refresh()
     syncDomPorts()
