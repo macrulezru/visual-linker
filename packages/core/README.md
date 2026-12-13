@@ -21,7 +21,7 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
-- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and engine labels with the same progress. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and engine labels with the same progress. Optional `easing` (CSS cubic-bezier), `maskWidth: 'auto'` for short edges, and `fps` as stop-motion only — omit them for linear vsync rAF as in 0.5.3. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
 - **Port `nudge`** — shift the attachment point after `offset` along the side: a number is outward along the side normal, `{ x, y }` is CSS pixels; set on `ports.nudge`, a block, or a port
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
@@ -388,6 +388,7 @@ for `prefers-reduced-motion`.
 { id: 'a-c', from, to, style: { draw: { duration: 600 } } }
 { id: 'a-d', from, to, style: { draw: { duration: 400, opacity: true } } }
 { id: 'a-e', from, to, style: { draw: { duration: 400, opacity: { from: 0.2, to: 1 } } } }
+{ id: 'a-f', from, to, style: { draw: { duration: 200, opacity: true, maskWidth: 'auto', easing: 'cubic-bezier(0.2, 0, 0, 1)' } } }
 createVisualLinker(el, { lines: { draw: { duration: 400 } } }) // every new line; `draw: false` opts one out
 
 linker.draw.play('a-b')     // grow source → target
@@ -410,11 +411,35 @@ in 0.5.2 (mask ± stroke fade off; ports and labels unchanged). `true` is
 port dots and engine labels are 0, at progress 1 they equal their static
 opacity (default 1). `{ from, to }` sets those ends (clamped 0..1);
 `from`/`to` merge field-by-field like other style fields. `false` opts a
-connection out of `lines.draw.opacity`. `duration` and `opacity` also
-merge field-by-field, so `{ duration: 400 }` on a connection still
-inherits group `opacity: true`. Static `lines.opacity` / block /
-`style.opacity` is a separate layer the fade multiplies.
-`play` / `reverse` with no `draw` config use duration 400 and do not fade.
+connection out of `lines.draw.opacity`. `duration`, `opacity`, `easing`,
+`maskWidth` and `fps` merge field-by-field, so `{ duration: 400 }` on a
+connection still inherits group `opacity: true` or `maskWidth: 'auto'`.
+Static `lines.opacity` / block / `style.opacity` is a separate layer the
+fade multiplies. `play` / `reverse` with no `draw` config use duration 400
+and do not fade, ease, or quantize fps — mask width stays 64.
+
+**Easing** (`ConnectionDraw.easing`) is off unless requested — omit or
+`linear` keeps 0.5.3 linear time. Pass a CSS
+`cubic-bezier(x1, y1, x2, y2)` string or `{ x1, y1, x2, y2 }`. At raw
+`u = clamp((now - start) / duration)`, progress is
+`lerp(from, to, ease(u))`. Reverse uses the same `ease(u)` on that lerp
+(control points are not inverted). An invalid string falls back to linear
+and logs a dev warning.
+
+**Mask width** (`ConnectionDraw.maskWidth`) omit = 64 (0.5.3). `'auto'`
+follows the current stroke (`max(width * 8, 8)`), so a short 80–200px
+bezier does not get a ~32px along-path round cap. A 100px edge can still
+show a residual cap of about 10% of length at a 2.5px stroke. Progress is
+**arc length**: a bezier is not even in screen space (slow near the ports,
+faster on the bow) even when `t` is smooth.
+
+**`fps` is stop-motion, not a smoother.** The engine already ticks
+`requestAnimationFrame` at display refresh. Omit / 0 / ≥ refresh = every
+vsync (0.5.3). A positive N below refresh holds visual progress at N
+steps per second. Do not set `fps` to “make it smoother”, and do not
+re-render the rest of the app from the `draw` event — Vue overlay slots
+already patch `#port` / `#marker` / `#connection-label` opacity from that
+tick. `paintDraw` only updates the drawing connection’s ports and labels.
 
 A port circle shared by several connections uses the **max** fade factor
 of its occupants, so a hub next to a resting line stays opaque. The

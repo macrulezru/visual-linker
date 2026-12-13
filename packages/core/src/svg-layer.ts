@@ -20,6 +20,8 @@ import {
 } from './config'
 import { flowStrokeWidth, resolveFlow } from './flow'
 import {
+  autoDrawMaskWidth,
+  computeDrawProgress,
   drawRevealOffset,
   lerpDrawOpacity,
   pathLengthOf,
@@ -228,6 +230,8 @@ export function createSvgLayer(
   const ports = new Map<string, SVGCircleElement>()
   const portInputs = new Map<string, SvgPortInput>()
   const portPaintKeys = new Map<string, string>()
+  const portKeysByConnection = new Map<string, Set<string>>()
+  const labelKeysByConnection = new Map<string, string[]>()
   const markerDefs = new Map<string, SVGMarkerElement>()
   const styles = new Map<string, ConnectionStyle | undefined>()
   const styleKeys = new Map<string, string | undefined>()
@@ -646,6 +650,47 @@ export function createSvgLayer(
     return resolveDrawOpacity(drawViewOf(id).draw, undefined)
   }
 
+  function resolvedDrawOf(id: string) {
+    return resolveDraw(drawViewOf(id).draw, undefined)
+  }
+
+  function maskWidthPx(id: string, el: SVGPathElement): number {
+    const spec = resolvedDrawOf(id)?.maskWidth ?? DRAW_MASK_STROKE_WIDTH
+    if (spec !== 'auto') return spec
+    const line = parseFloat(el.style.strokeWidth)
+    const width = Number.isFinite(line) && line > 0 ? line : DEFAULT_LINE_WIDTH
+    const flow = flows.get(id)
+    const flowWidth = flow ? parseFloat(flow.style.strokeWidth) : 0
+    const covered = Math.max(width, Number.isFinite(flowWidth) ? flowWidth : 0)
+    return autoDrawMaskWidth(covered)
+  }
+
+  function rebuildPortIndex() {
+    portKeysByConnection.clear()
+    for (const [key, input] of portInputs) {
+      for (const id of input.connectionIds) {
+        let keys = portKeysByConnection.get(id)
+        if (!keys) {
+          keys = new Set()
+          portKeysByConnection.set(id, keys)
+        }
+        keys.add(key)
+      }
+    }
+  }
+
+  function rebuildLabelIndex() {
+    labelKeysByConnection.clear()
+    for (const [key, input] of labelInputs) {
+      let keys = labelKeysByConnection.get(input.connectionId)
+      if (!keys) {
+        keys = []
+        labelKeysByConnection.set(input.connectionId, keys)
+      }
+      keys.push(key)
+    }
+  }
+
   function connectionFactor(id: string): number {
     const fade = fadeOf(id)
     const state = draws.get(id)
@@ -665,11 +710,10 @@ export function createSvgLayer(
   }
 
   function portsOfConnection(id: string): { key: string; opacity: number }[] {
+    const keys = portKeysByConnection.get(id)
+    if (!keys?.size) return []
     const result: { key: string; opacity: number }[] = []
-    for (const [key, input] of portInputs) {
-      if (!input.connectionIds.includes(id)) continue
-      result.push({ key, opacity: pointFactor(key) })
-    }
+    for (const key of keys) result.push({ key, opacity: pointFactor(key) })
     return result
   }
 
@@ -746,6 +790,10 @@ export function createSvgLayer(
     el.setAttribute('mask', maskHref(state.mask))
     flow?.setAttribute('mask', maskHref(state.mask))
     const length = state.length > 0 ? state.length : 1
+    const width = String(maskWidthPx(id, el))
+    if (state.maskPath.getAttribute('stroke-width') !== width) {
+      state.maskPath.setAttribute('stroke-width', width)
+    }
     state.maskPath.style.strokeDasharray = `${length}`
     state.maskPath.style.strokeDashoffset = `${drawRevealOffset(length, state.progress)}`
     applyDrawMarkers(id, el, state)
@@ -780,10 +828,20 @@ export function createSvgLayer(
       return true
     }
     const tick = (now: number) => {
-      const t = Math.min(1, (now - state.startedAt) / state.duration)
-      state.progress = state.from + (state.to - state.from) * t
+      const elapsed = now - state.startedAt
+      const raw = Math.min(1, elapsed / state.duration)
+      const options = resolvedDrawOf(id)
+      state.progress = computeDrawProgress(
+        state.from,
+        state.to,
+        raw,
+        elapsed,
+        state.duration,
+        options?.easing ?? null,
+        options?.fps ?? null,
+      )
       paintDraw(id)
-      if (t < 1) state.raf = requestAnimationFrame(tick)
+      if (raw < 1) state.raf = requestAnimationFrame(tick)
       else {
         state.raf = null
         state.progress = state.to
@@ -966,10 +1024,12 @@ export function createSvgLayer(
   }
 
   function applyDrawPorts(id: string) {
-    for (const [key, el] of ports) {
-      const input = portInputs.get(key)
-      if (!input?.connectionIds.includes(id)) continue
-      paintPort(key, el)
+    if (!fadeOf(id)) return
+    const keys = portKeysByConnection.get(id)
+    if (!keys) return
+    for (const key of keys) {
+      const el = ports.get(key)
+      if (el) paintPort(key, el)
     }
   }
 
@@ -1025,11 +1085,9 @@ export function createSvgLayer(
   }
 
   function applyDrawLabels(id: string) {
-    const keys: string[] = []
-    for (const [key, input] of labelInputs) {
-      if (input.connectionId === id) keys.push(key)
-    }
-    if (keys.length) paintLabels(keys)
+    if (!fadeOf(id)) return
+    const keys = labelKeysByConnection.get(id)
+    if (keys?.length) paintLabels(keys)
   }
 
   function writeLabelBox(input: SvgLabelInput, g: SVGGElement, size: { width: number; height: number }) {
@@ -1141,6 +1199,7 @@ export function createSvgLayer(
         labelEls.set(input.key, g)
       }
     }
+    rebuildLabelIndex()
     paintLabels(inputs.map((input) => input.key))
   }
 
@@ -1225,6 +1284,7 @@ export function createSvgLayer(
       el.setAttribute('cy', String(input.point.y))
       paintPort(input.key, el)
     }
+    rebuildPortIndex()
   }
 
   function update(nextPaths: SvgPathInput[], nextPorts: SvgPortInput[], nextLabels: SvgLabelInput[] = []): number {
@@ -1489,6 +1549,8 @@ export function createSvgLayer(
     ports.clear()
     portInputs.clear()
     portPaintKeys.clear()
+    portKeysByConnection.clear()
+    labelKeysByConnection.clear()
     markerDefs.clear()
     styles.clear()
     styleKeys.clear()

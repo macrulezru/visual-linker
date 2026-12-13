@@ -46,6 +46,7 @@ export type {
   BlockStacking,
   ConnectionFlow,
   ConnectionDraw,
+  ConnectionDrawEasing,
   ConnectionDrawOpacity,
   JumpsOption,
   ConnectionLabel,

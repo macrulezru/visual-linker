@@ -130,4 +130,26 @@ describe('@macrulez/visual-linker-nuxt module', () => {
     expect(nuxt.options.runtimeConfig.public.visualLinker).toEqual(config)
     expect(() => JSON.stringify(nuxt.options.runtimeConfig.public.visualLinker)).not.toThrow()
   })
+
+  it('accepts JSON-serializable easing, maskWidth auto, and fps in module options', async () => {
+    const { default: visualLinkerModule } = await import('../src/module')
+    const nuxt = createMockNuxt()
+    const config = {
+      lines: {
+        draw: {
+          duration: 200,
+          opacity: true,
+          easing: 'cubic-bezier(0.2, 0, 0, 1)',
+          maskWidth: 'auto' as const,
+          fps: 12,
+        },
+      },
+    }
+
+    // @ts-expect-error the mocked defineNuxtModule returns a plain callable, matching the runtime shape
+    visualLinkerModule(config, nuxt)
+
+    expect(nuxt.options.runtimeConfig.public.visualLinker).toEqual(config)
+    expect(() => JSON.stringify(nuxt.options.runtimeConfig.public.visualLinker)).not.toThrow()
+  })
 })

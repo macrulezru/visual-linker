@@ -188,6 +188,8 @@ export interface ConnectionDrawOpacity {
 }
 
 /** Grow/shrink a connector from source to target. Off unless requested. */
+export type ConnectionDrawEasing = string | { x1: number; y1: number; x2: number; y2: number }
+
 export interface ConnectionDraw {
   /** Full grow or shrink time, milliseconds. Default 400. */
   duration?: number
@@ -202,6 +204,26 @@ export interface ConnectionDraw {
    * The hit path is not faded.
    */
   opacity?: boolean | ConnectionDrawOpacity
+  /**
+   * Maps raw time 0..1 → progress 0..1. Omit = linear (0.5.3).
+   * CSS `cubic-bezier(x1, y1, x2, y2)` string, or `{ x1, y1, x2, y2 }`.
+   * `linear` / omit are equivalent. Invalid string → linear + a dev warning.
+   */
+  easing?: ConnectionDrawEasing
+  /**
+   * Mask stroke width in px. Omit = 64 (0.5.3).
+   * `'auto'` = enough to cover the current line width
+   * (`max(width * 8, 8)`), so an 80–200px edge does not get a ~32px
+   * along-path cap.
+   */
+  maskWidth?: number | 'auto'
+  /**
+   * Optional artistic stepping. Omit / 0 / ≥ display refresh = every rAF
+   * (0.5.3). Positive N below refresh quantizes visual progress to N
+   * updates per second (stop-motion). Not a performance budget — do not
+   * default this, and do not skip `paintDraw` when unset.
+   */
+  fps?: number
 }
 
 export type JumpsOption = boolean | { radius?: number }
