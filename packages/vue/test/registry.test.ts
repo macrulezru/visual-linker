@@ -192,6 +192,14 @@ describe('connection updates', () => {
     await settle()
     expect(mock.addConnection).toHaveBeenCalledTimes(1)
     expect((mock.addConnection.mock.calls[0]![0] as ConnectionDescriptor).id).toBe('c7')
+
+    list.value[7]!.style = { color: '#f00', draw: { duration: 400, opacity: true } }
+    await settle()
+    expect(mock.addConnection).toHaveBeenCalledTimes(2)
+    expect((mock.addConnection.mock.calls[1]![0] as ConnectionDescriptor).style?.draw).toEqual({
+      duration: 400,
+      opacity: true,
+    })
     expect(mock.removeConnection).not.toHaveBeenCalled()
     expect(mock.setConnections).toHaveBeenCalledTimes(1)
 
@@ -202,7 +210,7 @@ describe('connection updates', () => {
 
     list.value.push(link(500))
     await settle()
-    expect(mock.addConnection).toHaveBeenCalledTimes(2)
+    expect(mock.addConnection).toHaveBeenCalledTimes(3)
     wrapper.unmount()
   })
 

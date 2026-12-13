@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.5.2
+
+### Draw opacity fade
+
+Optional fade of the visible connector with `lines.draw` / `style.draw` progress.
+Off unless requested — omitting `opacity` is byte-identical to 0.5.1 (mask only,
+stroke opacity unchanged).
+
+`ConnectionDraw.opacity`: `true` fades 0→1, `{ from, to }` sets the ends
+(clamped 0..1), `false` opts out of an inherited group setting. `duration` and
+`opacity` merge field-by-field, so a connection can set `duration` and still
+inherit group `opacity: true`.
+
+`play` / autoplay lerp opacity with the grow; `reverse` follows progress back
+(at 0, opacity is `from`). Same rAF clock as the reveal mask, linear, same
+`duration`. `prefers-reduced-motion` jumps to `to` on play and `from` on reverse.
+
+The fade multiplies line opacity (and flow tint) onto the visible stroke, the
+flow overlay, and endpoint markers. The hit path is not faded. `play` /
+`reverse` without any `draw` config still use duration 400 and do **not** fade.
+
 ## 0.5.1
 
 ### Live layout follow

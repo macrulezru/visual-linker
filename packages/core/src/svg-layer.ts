@@ -19,7 +19,15 @@ import {
   type ActiveStates,
 } from './config'
 import { flowStrokeWidth, resolveFlow } from './flow'
-import { drawRevealOffset, pathLengthOf, prefersReducedMotion, resolveDraw, resolveDrawDuration } from './draw'
+import {
+  drawRevealOffset,
+  lerpDrawOpacity,
+  pathLengthOf,
+  prefersReducedMotion,
+  resolveDraw,
+  resolveDrawDuration,
+  resolveDrawOpacity,
+} from './draw'
 import type { Point } from './geometry'
 import { createMarkerElement, markerSignature, resolveMarkerConfig, type ResolvedMarker } from './markers'
 import { themeVariables } from './theme'
@@ -236,6 +244,9 @@ export function createSvgLayer(
     maskPath: SVGPathElement
     markerStart: string
     markerEnd: string
+    baseStrokeOpacity: number | undefined
+    baseFlowOpacity: number | undefined
+    fading: boolean
   }
   const draws = new Map<string, DrawState>()
   const handleEls = new Map<string, { group: SVGGElement; hit: SVGCircleElement; dot: SVGCircleElement }>()
@@ -440,11 +451,14 @@ export function createSvgLayer(
     fallbackOpacity: number | undefined,
     used: string[],
     ring: { start: ResolvedMarker | null; end: ResolvedMarker | null },
+    fadeKey: string | null,
   ): string | null {
     const resolved = resolveMarkerConfig(input, fallbackColor, config().markers?.sizes ?? {}, fallbackOpacity)
     ring[position] = resolved
     if (!resolved) return null
-    const signature = markerSignature(position, resolved)
+    const signature = fadeKey
+      ? `${markerSignature(position, resolved)}|fade:${fadeKey}`
+      : markerSignature(position, resolved)
     used.push(signature)
     let el = markerDefs.get(signature)
     if (!el) {
@@ -477,6 +491,7 @@ export function createSvgLayer(
     const used: string[] = []
     const ring: { start: ResolvedMarker | null; end: ResolvedMarker | null } = { start: null, end: null }
     const proxiedAt = proxiedEnds.get(id)
+    const fadeKey = resolveDrawOpacity(view.draw, undefined) ? id : null
     for (const position of ['start', 'end'] as const) {
       let merged = mergeMarkerInputs(config().markers?.[position], own?.markers?.[position])
       const onProxied = proxiedAt?.[position] ? view.proxied?.[position] : undefined
@@ -488,6 +503,7 @@ export function createSvgLayer(
         opacity,
         used,
         ring,
+        fadeKey,
       )
     }
     rings.set(id, ring)
@@ -503,6 +519,7 @@ export function createSvgLayer(
 
     const tint = applyFlow(id, el, view.animated, width, color, emphasised, opacity)
     const combined = opacity === undefined && tint === undefined ? undefined : (opacity ?? 1) * (tint ?? 1)
+    if (draw) draw.baseStrokeOpacity = combined
     el.style.strokeOpacity = combined === undefined ? '' : String(combined)
     if (draw) paintDraw(id)
   }
@@ -539,6 +556,8 @@ export function createSvgLayer(
     overlay.classList.toggle('vl-flow--tint', tint)
     overlay.style.stroke = flow.color ?? lineColor ?? ''
     overlay.style.strokeOpacity = opacity === undefined ? '' : String(opacity)
+    const draw = draws.get(id)
+    if (draw) draw.baseFlowOpacity = opacity
     overlay.style.strokeWidth = String(flowStrokeWidth(flow, lineWidth ?? DEFAULT_LINE_WIDTH))
     overlay.style.strokeDasharray = `${flow.dash} ${flow.gap}`
     overlay.style.animationName = flow.direction === 'backward' ? 'vl-flow-backward' : 'vl-flow-forward'
@@ -567,6 +586,10 @@ export function createSvgLayer(
     maskPath.setAttribute('stroke-linejoin', 'round')
     mask.appendChild(maskPath)
     defs.appendChild(mask)
+    const el = paths.get(id)
+    const flow = flows.get(id)
+    const strokeRaw = el?.style.strokeOpacity
+    const flowRaw = flow?.style.strokeOpacity
     state = {
       progress: 1,
       from: 1,
@@ -577,8 +600,11 @@ export function createSvgLayer(
       length: 0,
       mask,
       maskPath,
-      markerStart: '',
-      markerEnd: '',
+      markerStart: el?.style.markerStart ?? '',
+      markerEnd: el?.style.markerEnd ?? '',
+      baseStrokeOpacity: !strokeRaw ? undefined : Number(strokeRaw),
+      baseFlowOpacity: !flowRaw ? undefined : Number(flowRaw),
+      fading: false,
     }
     draws.set(id, state)
     return state
@@ -604,12 +630,64 @@ export function createSvgLayer(
     }
   }
 
+  function drawViewOf(id: string) {
+    return resolveLines(config().lines, styles.get(id), kinds.get(id))
+  }
+
+  function fadeOf(id: string) {
+    return resolveDrawOpacity(drawViewOf(id).draw, undefined)
+  }
+
+  function applyDrawMarkerFade(id: string, factor: number | null) {
+    const used = connectionMarkers.get(id)
+    if (!used) return
+    for (const signature of used) {
+      const marker = markerDefs.get(signature)
+      if (!marker) continue
+      const first = marker.firstElementChild
+      let wrap = first instanceof SVGGElement && first.classList.contains('vl-draw-fade') ? first : null
+      if (factor === null) {
+        wrap?.setAttribute('opacity', '1')
+        continue
+      }
+      if (!wrap) {
+        wrap = document.createElementNS(SVG_NS, 'g')
+        wrap.setAttribute('class', 'vl-draw-fade')
+        while (marker.firstChild) wrap.appendChild(marker.firstChild)
+        marker.appendChild(wrap)
+      }
+      wrap.setAttribute('opacity', String(factor))
+    }
+  }
+
+  function applyDrawFade(id: string, el: SVGPathElement, state: DrawState, flow: SVGPathElement | undefined) {
+    const fade = fadeOf(id)
+    const ghost = ghosts.get(id)
+    if (!fade) {
+      if (state.fading) {
+        el.style.strokeOpacity = state.baseStrokeOpacity === undefined ? '' : String(state.baseStrokeOpacity)
+        if (flow) flow.style.strokeOpacity = state.baseFlowOpacity === undefined ? '' : String(state.baseFlowOpacity)
+        applyDrawMarkerFade(id, null)
+        if (ghost) ghost.style.opacity = ''
+        state.fading = false
+      }
+      return
+    }
+    state.fading = true
+    const factor = lerpDrawOpacity(fade.from, fade.to, state.progress)
+    el.style.strokeOpacity = String((state.baseStrokeOpacity ?? 1) * factor)
+    if (flow) flow.style.strokeOpacity = String((state.baseFlowOpacity ?? 1) * factor)
+    applyDrawMarkerFade(id, factor)
+    if (ghost) ghost.style.opacity = String(factor)
+  }
+
   function paintDraw(id: string) {
     const el = paths.get(id)
     const state = draws.get(id)
     if (!el || !state) return
     const done = state.raf === null && state.progress >= 1 - 1e-4
     const flow = flows.get(id)
+    applyDrawFade(id, el, state, flow)
     if (done) {
       el.removeAttribute('mask')
       flow?.removeAttribute('mask')

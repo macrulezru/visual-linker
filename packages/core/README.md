@@ -21,7 +21,7 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
-- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `opacity: true` (or `{ from, to }`) fades the stroke with the same progress. The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
 - **Port `nudge`** — shift the attachment point after `offset` along the side: a number is outward along the side normal, `{ x, y }` is CSS pixels; set on `ports.nudge`, a block, or a port
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
@@ -97,7 +97,7 @@ const linker = createVisualLinker(el, {
     routing: { avoidObstacles: true, padding: 12 },
     jumps: { radius: 6 },
     animated: { shape: 'dots', speed: 50 },
-    draw: { duration: 400 },
+    draw: { duration: 400, opacity: true },
   },
   markers: { end: { shape: 'arrow', hover: { size: 10 } }, sizes: { arrow: 8 } },
   ports: {
@@ -367,6 +367,7 @@ for `prefers-reduced-motion`.
 ```ts
 { id: 'a-b', from, to, style: { draw: true } }
 { id: 'a-c', from, to, style: { draw: { duration: 600 } } }
+{ id: 'a-d', from, to, style: { draw: { duration: 400, opacity: true } } }
 createVisualLinker(el, { lines: { draw: { duration: 400 } } }) // every new line; `draw: false` opts one out
 
 linker.draw.play('a-b')     // grow source → target
@@ -381,6 +382,14 @@ Off unless you ask: existing diagrams keep appearing all at once. `draw: true`
 that were not configured for autoplay. Duration is the full 0→1 time in
 milliseconds (default 400); `prefers-reduced-motion` jumps to the end
 (no per-frame follow).
+
+`opacity` on `ConnectionDraw` is also off unless requested. Omit it and draw
+looks exactly as in 0.5.1 (mask only). `true` fades the visible stroke, markers
+and flow overlay from 0 to 1 with progress; `{ from, to }` sets the ends
+(clamped 0..1); `false` opts a connection out of `lines.draw.opacity`.
+`duration` and `opacity` merge field-by-field, so `{ duration: 400 }` on a
+connection still inherits group `opacity: true`. `play` / `reverse` with no
+`draw` config use duration 400 and do not fade.
 
 The reveal is an SVG `stroke-dashoffset` mask over the real stroke, so a
 `dashed` line keeps its dash pattern while it grows or shrinks. The mask

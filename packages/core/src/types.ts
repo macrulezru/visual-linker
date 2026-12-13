@@ -166,10 +166,24 @@ export interface ConnectionFlow {
   width?: number
 }
 
+/** Fade the visible stroke with draw progress. Off unless requested. */
+export interface ConnectionDrawOpacity {
+  /** Opacity at progress 0. Default 0. Clamped to 0..1. */
+  from?: number
+  /** Opacity at progress 1. Default 1. Clamped to 0..1. */
+  to?: number
+}
+
 /** Grow/shrink a connector from source to target. Off unless requested. */
 export interface ConnectionDraw {
   /** Full grow or shrink time, milliseconds. Default 400. */
   duration?: number
+  /**
+   * Fade the visible stroke (and markers / flow) with draw progress.
+   * Off unless requested. `true` = from 0 to 1.
+   * `false` on a connection opts out of a group-level setting.
+   */
+  opacity?: boolean | ConnectionDrawOpacity
 }
 
 export type JumpsOption = boolean | { radius?: number }
@@ -211,6 +225,8 @@ export interface LineOptions {
   /**
    * Grow the stroke from the source port to the target (and shrink it back).
    * Off by default; `true` auto-plays when the connection is first drawn.
+   * `opacity` on the object fades the visible stroke with the same progress
+   * (off unless requested; omit it for 0.5.1 mask-only draw).
    */
   draw?: boolean | ConnectionDraw
   bezier?: BezierConfig

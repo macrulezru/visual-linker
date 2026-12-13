@@ -8,6 +8,7 @@ import type {
   VisualLinkerConfig,
   VisualState,
 } from './types'
+import { mergeDraw } from './draw'
 import { DEFAULT_LINE_COLOR } from './params'
 
 export interface ActiveStates {
@@ -90,7 +91,11 @@ export function resolveLines(
 ): ConnectionStyle {
   const kindStyle = kind ? config?.kinds?.[kind] : undefined
   if (!own && !kindStyle) return config ?? {}
-  return mergeConfig<ConnectionStyle>(config, kindStyle, own)
+  const merged = mergeConfig<ConnectionStyle>(config, kindStyle, own)
+  const draw = mergeDraw(config?.draw, kindStyle?.draw, own?.draw)
+  if (draw === undefined) delete merged.draw
+  else merged.draw = draw
+  return merged
 }
 
 export function normalizeMarker(input: MarkerInput | undefined): MarkerConfig | false | undefined {

@@ -110,6 +110,21 @@ describe('resolveLines', () => {
     expect(resolveLines({ draw: { duration: 500 } }, { draw: false }).draw).toBe(false)
   })
 
+  it('merges draw duration and opacity field-by-field, including draw: true as {}', () => {
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: { duration: 400 } }).draw).toEqual({
+      duration: 400,
+      opacity: true,
+    })
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: { opacity: false } }).draw).toEqual({
+      duration: 500,
+      opacity: false,
+    })
+    expect(resolveLines({ draw: { duration: 500, opacity: true } }, { draw: true }).draw).toEqual({
+      duration: 500,
+      opacity: true,
+    })
+  })
+
   it('returns the group config as is without a connection style', () => {
     const group: LinesConfig = { color: 'red' }
     expect(resolveLines(group, undefined)).toBe(group)

@@ -1,22 +1,70 @@
 import { DEFAULT_DRAW_DURATION } from './params'
-import type { ConnectionDraw } from './types'
+import type { ConnectionDraw, ConnectionDrawOpacity } from './types'
+
+export interface ResolvedDrawOpacity {
+  from: number
+  to: number
+}
 
 export interface ResolvedDraw {
   duration: number
+  opacity: ResolvedDrawOpacity | null
+}
+
+function clamp01(value: number): number {
+  if (!Number.isFinite(value)) return 0
+  return Math.min(1, Math.max(0, value))
+}
+
+function asDrawObject(value: true | ConnectionDraw): ConnectionDraw {
+  return value === true ? {} : value
+}
+
+/**
+ * Merges `draw` layers field-by-field. `true` is `{}` (keep lower fields);
+ * `false` opts out until a later layer turns draw back on; an object overlays
+ * `duration` / `opacity` independently so a connection can set duration while
+ * still inheriting group `opacity`.
+ */
+export function mergeDraw(...layers: (boolean | ConnectionDraw | undefined)[]): boolean | ConnectionDraw | undefined {
+  let result: ConnectionDraw | false | undefined
+  for (const layer of layers) {
+    if (layer === undefined) continue
+    if (layer === false) {
+      result = false
+      continue
+    }
+    const object = asDrawObject(layer)
+    result = result !== undefined && result !== false ? { ...result, ...object } : object
+  }
+  return result
+}
+
+function resolveOpacityValue(value: boolean | ConnectionDrawOpacity | undefined): ResolvedDrawOpacity | null {
+  if (!value) return null
+  const spec = value === true ? {} : value
+  return {
+    from: spec.from === undefined ? 0 : clamp01(spec.from),
+    to: spec.to === undefined ? 1 : clamp01(spec.to),
+  }
 }
 
 /**
  * Resolves `style.draw` against the instance default: `false` turns an
  * inherited draw-on off, `true` takes the default duration, an object tunes it.
+ * `duration` and `opacity` merge field-by-field (own overlays fallback).
  */
 export function resolveDraw(
   own: boolean | ConnectionDraw | undefined,
   fallback: boolean | ConnectionDraw | undefined,
 ): ResolvedDraw | null {
-  const value = own ?? fallback
-  if (!value) return null
-  const draw: ConnectionDraw = value === true ? {} : value
-  return { duration: Math.max(0, draw.duration ?? DEFAULT_DRAW_DURATION) }
+  const merged = mergeDraw(fallback, own)
+  if (!merged) return null
+  const draw = asDrawObject(merged)
+  return {
+    duration: Math.max(0, draw.duration ?? DEFAULT_DRAW_DURATION),
+    opacity: resolveOpacityValue(draw.opacity),
+  }
 }
 
 /** Duration used by play/reverse/restart when the connection has no `draw` config. */
@@ -27,8 +75,21 @@ export function resolveDrawDuration(
   return resolveDraw(own ?? true, fallback)?.duration ?? DEFAULT_DRAW_DURATION
 }
 
+/** Fade ends, or `null` when `opacity` is omitted / `false` (0.5.1 draw). */
+export function resolveDrawOpacity(
+  own: boolean | ConnectionDraw | undefined,
+  fallback: boolean | ConnectionDraw | undefined,
+): ResolvedDrawOpacity | null {
+  return resolveDraw(own, fallback)?.opacity ?? null
+}
+
 export function clampProgress(progress: number): number {
   return Math.min(1, Math.max(0, progress))
+}
+
+/** Linear opacity at `progress` between resolved fade ends. */
+export function lerpDrawOpacity(from: number, to: number, progress: number): number {
+  return from + (to - from) * clampProgress(progress)
 }
 
 /** `stroke-dashoffset` that reveals `progress` of a path of `length` (1 = fully drawn). */

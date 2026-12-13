@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { drawRevealOffset, estimatePathLength, resolveDraw, resolveDrawDuration } from '../src/draw'
+import {
+  drawRevealOffset,
+  estimatePathLength,
+  lerpDrawOpacity,
+  mergeDraw,
+  resolveDraw,
+  resolveDrawDuration,
+  resolveDrawOpacity,
+} from '../src/draw'
 import { DASH_PATTERN, DEFAULT_DRAW_DURATION } from '../src/params'
 import { mergeConfig } from '../src/config'
 import { createVisualLinker, type VisualLinker } from '../src/visual-linker'
@@ -8,7 +16,7 @@ describe('resolveDraw', () => {
   it('is off unless enabled; own setting beats the default, and `false` opts out of an inherited one', () => {
     expect(resolveDraw(undefined, undefined)).toBeNull()
     expect(resolveDraw(false, true)).toBeNull()
-    expect(resolveDraw(undefined, true)).toEqual({ duration: DEFAULT_DRAW_DURATION })
+    expect(resolveDraw(undefined, true)).toEqual({ duration: DEFAULT_DRAW_DURATION, opacity: null })
     expect(resolveDraw({ duration: 120 }, { duration: 10 })!.duration).toBe(120)
   })
 
@@ -20,6 +28,36 @@ describe('resolveDraw', () => {
   it('still hands play() a duration when draw is not configured', () => {
     expect(resolveDrawDuration(undefined, undefined)).toBe(DEFAULT_DRAW_DURATION)
     expect(resolveDrawDuration(false, true)).toBe(DEFAULT_DRAW_DURATION)
+  })
+
+  it('merges duration and opacity field-by-field, and leaves fade off unless requested', () => {
+    expect(mergeDraw({ duration: 500, opacity: true }, { duration: 400 })).toEqual({
+      duration: 400,
+      opacity: true,
+    })
+    expect(resolveDraw({ duration: 400 }, { duration: 10, opacity: true })).toEqual({
+      duration: 400,
+      opacity: { from: 0, to: 1 },
+    })
+    expect(resolveDraw(true, { duration: 90, opacity: true })).toEqual({
+      duration: 90,
+      opacity: { from: 0, to: 1 },
+    })
+    expect(resolveDraw({ opacity: false }, { opacity: true })!.opacity).toBeNull()
+    expect(resolveDraw({ duration: 400 }, undefined)!.opacity).toBeNull()
+    expect(resolveDrawOpacity(undefined, undefined)).toBeNull()
+    expect(resolveDrawOpacity(undefined, { duration: 400 })).toBeNull()
+    expect(lerpDrawOpacity(0.2, 0.8, 0.5)).toBeCloseTo(0.5)
+  })
+
+  it('clamps fade ends to 0..1 and treats true as 0→1', () => {
+    expect(resolveDrawOpacity({ opacity: true }, undefined)).toEqual({ from: 0, to: 1 })
+    expect(resolveDrawOpacity({ opacity: { from: -1, to: 2 } }, undefined)).toEqual({ from: 0, to: 1 })
+    expect(resolveDrawOpacity({ opacity: { from: Number.NaN, to: Number.POSITIVE_INFINITY } }, undefined)).toEqual({
+      from: 0,
+      to: 0,
+    })
+    expect(resolveDrawOpacity({ opacity: { from: 0.2, to: 0.8 } }, undefined)).toEqual({ from: 0.2, to: 0.8 })
   })
 })
 
@@ -59,7 +97,34 @@ describe('connection draw', () => {
     engine.setConnections([connection])
     const line = () => container.querySelector('path.vl-connection') as SVGPathElement
     const maskPath = () => container.querySelector('mask path.vl-draw-mask') as SVGPathElement | null
-    return { container, line, maskPath, connection }
+    const flow = () => container.querySelector('path.vl-flow') as SVGPathElement | null
+    const hit = () => container.querySelector('path.vl-connection-hit') as SVGPathElement
+    return { container, line, maskPath, flow, hit, connection }
+  }
+
+  function strokeOpacityOf(el: SVGElement) {
+    return el.style.strokeOpacity === '' ? 1 : Number(el.style.strokeOpacity)
+  }
+
+  function mockDrawClock() {
+    let now = 0
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      frames.length = 0
+    })
+    return {
+      advance(ms: number) {
+        now += ms
+        const queued = frames.splice(0)
+        for (const cb of queued) cb(now)
+      },
+    }
   }
 
   it('draws the full line by default, with no reveal mask', () => {
@@ -139,5 +204,92 @@ describe('connection draw', () => {
     vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
     const { line } = setup({ draw: { duration: 1000 } })
     expect(line().getAttribute('mask')).toBeNull()
+  })
+
+  it('1. omits fade unless opacity is requested — strokeOpacity stays LineStyle-only', () => {
+    const { line } = setup({ draw: { duration: 1000 }, opacity: 0.7 })
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.7)
+    expect(line().style.strokeOpacity).toBe('0.7')
+  })
+
+  it('2. opacity: true fades 0 at progress 0 and the line opacity at progress 1', () => {
+    const clock = mockDrawClock()
+    const { line } = setup({ draw: { duration: 1000, opacity: true } })
+    expect(strokeOpacityOf(line())).toBeCloseTo(0)
+    clock.advance(1000)
+    expect(strokeOpacityOf(line())).toBeCloseTo(1)
+  })
+
+  it('3. { from, to } lerps at mid-progress', () => {
+    const clock = mockDrawClock()
+    const { line } = setup({ draw: { duration: 1000, opacity: { from: 0.2, to: 0.8 } } })
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.2)
+    clock.advance(500)
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.5)
+    expect(engine!.draw.pause('ab')).toBe(true)
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.5)
+  })
+
+  it('4. reverse from 1 returns opacity to from', () => {
+    const { line } = setup({ draw: { duration: 0, opacity: true } })
+    expect(strokeOpacityOf(line())).toBeCloseTo(1)
+    expect(engine!.draw.reverse('ab')).toBe(true)
+    expect(strokeOpacityOf(line())).toBeCloseTo(0)
+  })
+
+  it('5. multiplies LineStyle.opacity by the fade', () => {
+    const clock = mockDrawClock()
+    const { line } = setup({ opacity: 0.5, draw: { duration: 1000, opacity: true } })
+    expect(strokeOpacityOf(line())).toBeCloseTo(0)
+    clock.advance(1000)
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.5)
+  })
+
+  it('6. opacity: false opts out of group opacity: true', () => {
+    mockDrawClock()
+    const { line } = setup(
+      { draw: { duration: 1000, opacity: false } },
+      { lines: { draw: { duration: 1000, opacity: true } } },
+    )
+    expect(strokeOpacityOf(line())).toBe(1)
+    expect(line().style.strokeOpacity).toBe('')
+  })
+
+  it('7. prefers-reduced-motion jumps play to `to` and reverse to `from`', () => {
+    vi.spyOn(window, 'requestAnimationFrame')
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: true } as MediaQueryList)
+    const { line } = setup({ draw: { duration: 1000, opacity: { from: 0.1, to: 0.9 } } })
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.9)
+    expect(window.requestAnimationFrame).not.toHaveBeenCalled()
+    expect(engine!.draw.reverse('ab')).toBe(true)
+    expect(strokeOpacityOf(line())).toBeCloseTo(0.1)
+    expect(window.requestAnimationFrame).not.toHaveBeenCalled()
+  })
+
+  it('8. flow overlay stroke-opacity follows the same lerp', () => {
+    const clock = mockDrawClock()
+    const { flow } = setup({
+      animated: { color: 'gold' },
+      draw: { duration: 1000, opacity: { from: 0.2, to: 0.8 } },
+    })
+    expect(flow()).toBeTruthy()
+    expect(strokeOpacityOf(flow()!)).toBeCloseTo(0.2)
+    clock.advance(500)
+    expect(strokeOpacityOf(flow()!)).toBeCloseTo(0.5)
+  })
+
+  it('9. does not fade the hit path or change pointer-events', () => {
+    mockDrawClock()
+    const { hit } = setup({ draw: { duration: 1000, opacity: true } })
+    expect(hit().style.strokeOpacity).toBe('')
+    expect(hit().style.opacity).toBe('')
+    expect(hit().style.pointerEvents).toBe('')
+    expect(hit().getAttribute('class')).toBe('vl-connection-hit')
+  })
+
+  it('play() without draw config still has no fade', () => {
+    const { line } = setup({})
+    expect(engine!.draw.play('ab')).toBe(true)
+    expect(line().style.strokeOpacity).toBe('')
   })
 })

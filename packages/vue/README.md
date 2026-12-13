@@ -25,7 +25,7 @@ option tuning).
 - **Live discovery** — blocks and ports added, removed or re-marked later (`v-if`, `v-for`, third-party markup) are picked up automatically
 - **Ref/getter-friendly everywhere** — a block's `el`, `dragHandle`, `dragBounds`, and a port's `target`/`anchorEl` all accept a Vue template ref directly
 - **Creating connections** — `@connection-create-request` / `@connection-create-cancel` / `@connect-start`, `connect` on `v-vl-block` / `v-vl-port` (or `data-vl-connect`), and `startConnect` / `completeConnect` / `cancelConnect` / `isConnecting` through a template ref
-- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; lines follow a CSS translate on a parent inside the linker as they grow
+- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; set `opacity: true` (or `{ from, to }`) to fade the stroke with the same progress; lines follow a CSS translate on a parent inside the linker as they grow
 - **Port `nudge`** — `config.ports.nudge`, `v-vl-block="{ nudge }"`, `v-vl-port="{ nudge }"` / `data-vl-nudge` (number = outward, `{ x, y }` = CSS px)
 - **Fallback ends and big diagrams** — `fallback` on a connection end, incremental block registry, id-based `connections` diff, `batch` and `stats()`
 - **Three overlay slots** — `#connection-label`, `#port`, `#marker` — HTML content positioned exactly where the engine's own SVG drawing puts each connection/port
