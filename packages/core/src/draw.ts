@@ -21,10 +21,30 @@ function asDrawObject(value: true | ConnectionDraw): ConnectionDraw {
 }
 
 /**
+ * Merges fade ends field-by-field. `true` / `false` replace the lower layer
+ * (`true` = `{ from: 0, to: 1 }` when resolved); an object overlays `from` /
+ * `to` independently, same as `mergeConfig`.
+ */
+function mergeOpacityValue(
+  base: boolean | ConnectionDrawOpacity | undefined,
+  over: boolean | ConnectionDrawOpacity | undefined,
+): boolean | ConnectionDrawOpacity | undefined {
+  if (over === undefined) return base
+  if (over === false || over === true) return over
+  if (typeof base !== 'object' || base === null) return over
+  return {
+    ...(base.from !== undefined ? { from: base.from } : {}),
+    ...(base.to !== undefined ? { to: base.to } : {}),
+    ...(over.from !== undefined ? { from: over.from } : {}),
+    ...(over.to !== undefined ? { to: over.to } : {}),
+  }
+}
+
+/**
  * Merges `draw` layers field-by-field. `true` is `{}` (keep lower fields);
  * `false` opts out until a later layer turns draw back on; an object overlays
  * `duration` / `opacity` independently so a connection can set duration while
- * still inheriting group `opacity`.
+ * still inheriting group `opacity`. `opacity.{ from, to }` merge the same way.
  */
 export function mergeDraw(...layers: (boolean | ConnectionDraw | undefined)[]): boolean | ConnectionDraw | undefined {
   let result: ConnectionDraw | false | undefined
@@ -35,7 +55,14 @@ export function mergeDraw(...layers: (boolean | ConnectionDraw | undefined)[]): 
       continue
     }
     const object = asDrawObject(layer)
-    result = result !== undefined && result !== false ? { ...result, ...object } : object
+    if (result !== undefined && result !== false) {
+      const opacity = mergeOpacityValue(result.opacity, object.opacity)
+      result = { ...result, ...object }
+      if (opacity === undefined) delete result.opacity
+      else result.opacity = opacity
+    } else {
+      result = object
+    }
   }
   return result
 }

@@ -130,6 +130,23 @@ describe('resolveLines', () => {
     expect(resolveLines(group, undefined)).toBe(group)
     expect(resolveLines(undefined, undefined)).toEqual({})
   })
+
+  it('merges static opacity config → kind → source block → connection, like other style fields', () => {
+    expect(resolveLines({ opacity: 1 }, undefined, undefined, { opacity: 0.4 }).opacity).toBe(0.4)
+    expect(resolveLines({ opacity: 1, kinds: { k: { opacity: 0.5 } } }, undefined, 'k', { opacity: 0.3 }).opacity).toBe(
+      0.3,
+    )
+    expect(
+      resolveLines({ opacity: 1, kinds: { k: { opacity: 0.5 } } }, { opacity: 0.9 }, 'k', { opacity: 0.3 }).opacity,
+    ).toBe(0.9)
+    expect(resolveLines({ opacity: 1 }, { color: 'red' }, undefined, { opacity: 0.4 })).toMatchObject({
+      color: 'red',
+      opacity: 0.4,
+    })
+    expect(resolveLines({ opacity: 1, draw: { duration: 400 } }, undefined, undefined, { opacity: 0.4 }).draw).toEqual({
+      duration: 400,
+    })
+  })
 })
 
 describe('markers input', () => {

@@ -390,7 +390,15 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
   const dragOffsets = new Map<string, Point>()
   const blockCleanups = new Map<string, () => void>()
   const built = new Map<string, BuiltPath>()
-  let viewCache = new WeakMap<ConnectionDescriptor, { lines: unknown; view: ConnectionStyle }>()
+  let viewCache = new WeakMap<
+    ConnectionDescriptor,
+    {
+      lines: unknown
+      blockOpacity: number | undefined
+      view: ConnectionStyle
+      overlay: ConnectionStyle | undefined
+    }
+  >()
   let geometryKeys = new WeakMap<object, string>()
   let labelKeys = new WeakMap<object, string>()
   let styleKeys = new WeakMap<object, string | undefined>()
@@ -1207,12 +1215,27 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
     if (connection.labels) labelKeys.delete(connection.labels)
   }
 
+  function sourceBlockOpacity(connection: ConnectionDescriptor): number | undefined {
+    return blocks.get(connection.from.blockId)?.opacity
+  }
+
   function viewOf(connection: ConnectionDescriptor): ConnectionStyle {
+    const blockOpacity = sourceBlockOpacity(connection)
     const cached = viewCache.get(connection)
-    if (cached && cached.lines === config.lines) return cached.view
-    const view = resolveLines(config.lines, connection.style, connection.kind)
-    viewCache.set(connection, { lines: config.lines, view })
+    if (cached && cached.lines === config.lines && cached.blockOpacity === blockOpacity) return cached.view
+    const block = blockOpacity !== undefined ? { opacity: blockOpacity } : undefined
+    const view = resolveLines(config.lines, connection.style, connection.kind, block)
+    const overlay =
+      blockOpacity !== undefined
+        ? mergeConfig<ConnectionStyle>({ opacity: blockOpacity }, connection.style)
+        : connection.style
+    viewCache.set(connection, { lines: config.lines, blockOpacity, view, overlay })
     return view
+  }
+
+  function overlayStyleOf(connection: ConnectionDescriptor): ConnectionStyle | undefined {
+    viewOf(connection)
+    return viewCache.get(connection)!.overlay
   }
 
   function cachedKey(store: WeakMap<object, string>, value: object | undefined, build: () => string): string {
@@ -1243,8 +1266,10 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
         styleKeys.set(style, base)
       }
     }
-    if (connection.kind === undefined) return base
-    return `${connection.kind}|${base ?? ''}`
+    const blockOpacity = sourceBlockOpacity(connection)
+    const extra = blockOpacity !== undefined ? `|bo${blockOpacity}` : ''
+    if (connection.kind === undefined && !extra) return base
+    return `${connection.kind ?? ''}|${base ?? ''}${extra}`
   }
 
   function newPass(): Pass {
@@ -1868,7 +1893,7 @@ export function createVisualLinker(container: HTMLElement, initialConfig: Visual
       paths.push({
         id: connection.id,
         d: entry.d,
-        style: connection.style,
+        style: overlayStyleOf(connection),
         styleKey: styleKeyOf(connection),
         proxied: from.proxied || to.proxied,
         ...(connection.kind !== undefined ? { kind: connection.kind } : {}),

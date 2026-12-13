@@ -1,5 +1,6 @@
 import type {
   ConnectionStyle,
+  LineStyle,
   LinesConfig,
   MarkerConfig,
   MarkerInput,
@@ -88,10 +89,11 @@ export function resolveLines(
   config: LinesConfig | undefined,
   own: ConnectionStyle | undefined,
   kind?: string,
+  block?: Pick<LineStyle, 'opacity'>,
 ): ConnectionStyle {
   const kindStyle = kind ? config?.kinds?.[kind] : undefined
-  if (!own && !kindStyle) return config ?? {}
-  const merged = mergeConfig<ConnectionStyle>(config, kindStyle, own)
+  if (!own && !kindStyle && !block) return config ?? {}
+  const merged = mergeConfig<ConnectionStyle>(config, kindStyle, block, own)
   const draw = mergeDraw(config?.draw, kindStyle?.draw, own?.draw)
   if (draw === undefined) delete merged.draw
   else merged.draw = draw

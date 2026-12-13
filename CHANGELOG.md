@@ -8,10 +8,12 @@ Optional fade of the visible connector with `lines.draw` / `style.draw` progress
 Off unless requested — omitting `opacity` is byte-identical to 0.5.1 (mask only,
 stroke opacity unchanged).
 
-`ConnectionDraw.opacity`: `true` fades 0→1, `{ from, to }` sets the ends
-(clamped 0..1), `false` opts out of an inherited group setting. `duration` and
-`opacity` merge field-by-field, so a connection can set `duration` and still
-inherit group `opacity: true`.
+`ConnectionDraw.opacity` is the start/end opacity of the animation:
+`true` is `{ from: 0, to: 1 }`, `{ from, to }` sets those ends (clamped
+0..1), `false` opts out of an inherited group setting. `duration` and
+`opacity` merge field-by-field, and so do `from` / `to`, so a connection
+can set `duration` and still inherit group `opacity: true`, or set only
+`to` and keep the group's `from`.
 
 `play` / autoplay lerp opacity with the grow; `reverse` follows progress back
 (at 0, opacity is `from`). Same rAF clock as the reveal mask, linear, same
@@ -20,6 +22,14 @@ inherit group `opacity: true`.
 The fade multiplies line opacity (and flow tint) onto the visible stroke, the
 flow overlay, and endpoint markers. The hit path is not faded. `play` /
 `reverse` without any `draw` config still use duration 400 and do **not** fade.
+
+### Static line opacity
+
+Stroke translucency without draw, same overlay as other style fields
+(`mergeConfig`): `config.lines.opacity` → source `BlockDescriptor.opacity`
+→ `style.opacity`. A static connector can set opacity on any of those
+layers. Vue: `v-vl-block="{ opacity }"`, `data-vl-opacity`, and the
+`blocks` prop. The draw fade multiplies this value; it does not replace it.
 
 ## 0.5.1
 

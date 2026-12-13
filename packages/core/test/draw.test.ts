@@ -48,6 +48,14 @@ describe('resolveDraw', () => {
     expect(resolveDrawOpacity(undefined, undefined)).toBeNull()
     expect(resolveDrawOpacity(undefined, { duration: 400 })).toBeNull()
     expect(lerpDrawOpacity(0.2, 0.8, 0.5)).toBeCloseTo(0.5)
+    expect(mergeDraw({ opacity: { from: 0.2, to: 0.8 } }, { opacity: { to: 0.5 } })).toEqual({
+      opacity: { from: 0.2, to: 0.5 },
+    })
+    expect(resolveDraw({ opacity: { to: 0.5 } }, { opacity: { from: 0.2, to: 0.8 } })!.opacity).toEqual({
+      from: 0.2,
+      to: 0.5,
+    })
+    expect(mergeDraw({ opacity: { from: 0.2, to: 0.8 } }, { opacity: true })).toEqual({ opacity: true })
   })
 
   it('clamps fade ends to 0..1 and treats true as 0→1', () => {

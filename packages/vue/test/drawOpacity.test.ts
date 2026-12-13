@@ -63,3 +63,32 @@ describe('style.draw.opacity is reactive', () => {
     wrapper.unmount()
   })
 })
+
+describe('static line opacity', () => {
+  it('paints source-block opacity on a connector that has no draw', async () => {
+    const connections = ref<ConnectionDescriptor[]>([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { opacity: 0.8 } },
+    ])
+
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(VisualLinker, { connections: connections.value }, () => [
+            withDirectives(h('div', { 'data-vl-opacity': '0.4' }, 'A'), [[vVlBlock, 'a']]),
+            withDirectives(h('div', {}, 'B'), [[vVlBlock, 'b']]),
+          ])
+      },
+    })
+    const wrapper = mount(Host, { attachTo: document.body })
+    await flushPromises()
+
+    const line = () => document.querySelector('path.vl-connection') as SVGPathElement
+    expect(Number(line().style.strokeOpacity)).toBeCloseTo(0.8)
+
+    connections.value = [{ id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' } }]
+    await flushPromises()
+    expect(Number(line().style.strokeOpacity)).toBeCloseTo(0.4)
+
+    wrapper.unmount()
+  })
+})

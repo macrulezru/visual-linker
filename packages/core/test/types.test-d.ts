@@ -8,6 +8,7 @@ import type {
   EdgeNudge,
   FixedSide,
   LineOptions,
+  LineStyle,
   MarkerConfig,
   MarkerShape,
   PortDescriptor,
@@ -55,4 +56,9 @@ test('nudge is a number or {x,y} on config, block and port', () => {
   expectTypeOf<{ id: string; nudge: 8 }>().toMatchTypeOf<PortDescriptor>()
   expectTypeOf<{ id: string; el: HTMLElement; nudge: { x: 4 } }>().toMatchTypeOf<BlockDescriptor>()
   expectTypeOf<{ nudge: { y: 2 } }>().toMatchTypeOf<PortsConfig>()
+})
+
+test('static line opacity is on lines, the source block, and connection style', () => {
+  expectTypeOf<{ opacity: 0.4 }>().toMatchTypeOf<LineStyle>()
+  expectTypeOf<{ id: string; el: HTMLElement; opacity: 0.4 }>().toMatchTypeOf<BlockDescriptor>()
 })

@@ -501,6 +501,30 @@ describe('opacity', () => {
     expect(path().style.strokeOpacity).toBe('0.6')
   })
 
+  it('layers static opacity config → source block → connection style, with no draw', () => {
+    const { path, a, b } = setup({ ports: { show: false }, lines: { opacity: 1 } })
+    expect(path().style.strokeOpacity).toBe('1')
+
+    engine!.setBlocks([
+      { id: 'a', el: a, opacity: 0.4 },
+      { id: 'b', el: b, opacity: 0.1 },
+    ])
+    expect(path().style.strokeOpacity).toBe('0.4')
+
+    engine!.setConnections([{ id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { opacity: 0.8 } }])
+    expect(path().style.strokeOpacity).toBe('0.8')
+
+    engine!.setConnections([{ id: 'ab', from: { blockId: 'b' }, to: { blockId: 'a' } }])
+    expect(path().style.strokeOpacity).toBe('0.1')
+
+    engine!.setBlocks([
+      { id: 'a', el: a },
+      { id: 'b', el: b },
+    ])
+    engine!.setConnections([{ id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' } }])
+    expect(path().style.strokeOpacity).toBe('1')
+  })
+
   it('multiplies with the dimming of an animated line', () => {
     const { path } = setup({ ports: { show: false }, lines: { opacity: 0.5, animated: true } })
     expect(Number(path().style.strokeOpacity)).toBeCloseTo(0.5 * 0.35, 5)

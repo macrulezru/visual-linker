@@ -39,6 +39,7 @@ export const VL_ATTR = {
   portSpread: 'data-vl-port-spread',
   spread: 'data-vl-spread',
   connect: 'data-vl-connect',
+  opacity: 'data-vl-opacity',
 } as const
 
 export const OBSERVED_ATTRS = Object.values(VL_ATTR).filter((attr) => attr !== VL_ATTR.root)
@@ -72,6 +73,11 @@ export interface VisualLinkerBlock {
   stacking?: BlockStacking
   /** Default `nudge` for every port on this block. Port `nudge` wins. */
   nudge?: EdgeNudge
+  /**
+   * Default stroke opacity for connections **from** this block.
+   * Stronger than `config.lines.opacity`, weaker than `style.opacity`.
+   */
+  opacity?: number
 }
 
 export interface BlockDirectiveOptions {
@@ -92,6 +98,11 @@ export interface BlockDirectiveOptions {
   stacking?: BlockStacking
   /** Default `nudge` for every port on this block. Port `nudge` wins. */
   nudge?: EdgeNudge
+  /**
+   * Default stroke opacity for connections **from** this block.
+   * Stronger than `config.lines.opacity`, weaker than `style.opacity`.
+   */
+  opacity?: number
 }
 /** `v-vl-block="'id'"` or `v-vl-block="{ id, ...options }"`. */
 export type BlockDirectiveValue = string | BlockDirectiveOptions
@@ -261,6 +272,7 @@ export function discoverBlock(el: HTMLElement, id: string): BlockDescriptor {
     connect: directive?.connect ?? parseConnect(el.getAttribute(VL_ATTR.connect)),
     stacking: directive?.stacking,
     nudge: directive?.nudge ?? parseNudge(el.getAttribute(VL_ATTR.nudge)),
+    opacity: directive?.opacity ?? parseNumber(el.getAttribute(VL_ATTR.opacity)),
   }
 }
 
@@ -306,6 +318,7 @@ export function mergeExplicit(
     connect: block.connect ?? discovered?.connect,
     stacking: block.stacking ?? discovered?.stacking,
     nudge: block.nudge ?? discovered?.nudge,
+    opacity: block.opacity ?? discovered?.opacity,
   }
 }
 
@@ -413,6 +426,7 @@ export function sameBlocks(a: readonly BlockDescriptor[], b: readonly BlockDescr
         sameSpread(block.portSpread, other.portSpread) &&
         block.stacking?.ports === other.stacking?.ports &&
         sameNudge(block.nudge, other.nudge) &&
+        block.opacity === other.opacity &&
         samePorts(block.ports, other.ports)
       )
     })
