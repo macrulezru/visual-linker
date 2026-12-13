@@ -5,6 +5,7 @@ import type {
   ConnectionCurve,
   ConnectionDraw,
   ConnectionDrawOpacity,
+  ConnectionLayout,
   EdgeNudge,
   FixedSide,
   LineOptions,
@@ -12,6 +13,7 @@ import type {
   MarkerConfig,
   MarkerShape,
   PortDescriptor,
+  PortLayout,
   PortsConfig,
   PortSide,
 } from '../src'
@@ -61,4 +63,18 @@ test('nudge is a number or {x,y} on config, block and port', () => {
 test('static line opacity is on lines, the source block, and connection style', () => {
   expectTypeOf<{ opacity: 0.4 }>().toMatchTypeOf<LineStyle>()
   expectTypeOf<{ id: string; el: HTMLElement; opacity: 0.4 }>().toMatchTypeOf<BlockDescriptor>()
+})
+
+test('layout draw snapshot and port pointFactor are additive', () => {
+  expectTypeOf<{
+    id: string
+    from: { x: 0; y: 0 }
+    to: { x: 1; y: 1 }
+    mid: { x: 0.5; y: 0.5 }
+    fromAngle: 0
+    toAngle: 0
+    labels: []
+    draw: { progress: 0.5; opacity: 0.5 }
+  }>().toMatchTypeOf<ConnectionLayout>()
+  expectTypeOf<{ key: string; blockId: string; point: { x: 0; y: 0 }; opacity: 0.25 }>().toMatchTypeOf<PortLayout>()
 })

@@ -21,7 +21,7 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
-- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke with the same progress. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and engine labels with the same progress. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
 - **Port `nudge`** — shift the attachment point after `offset` along the side: a number is outward along the side normal, `{ x, y }` is CSS pixels; set on `ports.nudge`, a block, or a port
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
@@ -405,15 +405,26 @@ milliseconds (default 400); `prefers-reduced-motion` jumps to the end
 
 `ConnectionDraw.opacity` is the draw fade — start and end opacity of the
 animation — and is off unless requested. Omit it and draw looks exactly as
-in 0.5.1 (mask only). `true` is `{ from: 0, to: 1 }`: at progress 0 the
-visible stroke, markers and flow overlay are 0, at progress 1 they equal
-the static line opacity (default 1). `{ from, to }` sets those ends
-(clamped 0..1); `from`/`to` merge field-by-field like other style fields.
-`false` opts a connection out of `lines.draw.opacity`. `duration` and
-`opacity` also merge field-by-field, so `{ duration: 400 }` on a
-connection still inherits group `opacity: true`. Static `lines.opacity` /
-block / `style.opacity` is a separate layer the fade multiplies.
+in 0.5.2 (mask ± stroke fade off; ports and labels unchanged). `true` is
+`{ from: 0, to: 1 }`: at progress 0 the visible stroke, markers, flow,
+port dots and engine labels are 0, at progress 1 they equal their static
+opacity (default 1). `{ from, to }` sets those ends (clamped 0..1);
+`from`/`to` merge field-by-field like other style fields. `false` opts a
+connection out of `lines.draw.opacity`. `duration` and `opacity` also
+merge field-by-field, so `{ duration: 400 }` on a connection still
+inherits group `opacity: true`. Static `lines.opacity` / block /
+`style.opacity` is a separate layer the fade multiplies.
 `play` / `reverse` with no `draw` config use duration 400 and do not fade.
+
+A port circle shared by several connections uses the **max** fade factor
+of its occupants, so a hub next to a resting line stays opaque. The
+destination port is not held back until progress 1 (that rule is only
+for the end marker). Engine labels stay hidden while
+`progress < position` along the path (`'start'`/`'end'` use the same
+24px inset as placement). `ports.fadeEdge` still multiplies on top.
+The hit path is not faded. The `layout` event adds `draw: { progress,
+opacity }` while a connection has a draw state, and `PortLayout.opacity`
+when the point factor is not 1.
 
 The reveal is an SVG `stroke-dashoffset` mask over the real stroke, so a
 `dashed` line keeps its dash pattern while it grows or shrinks. The mask

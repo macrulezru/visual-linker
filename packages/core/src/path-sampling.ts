@@ -52,7 +52,9 @@ export function uprightRotation(angle: number): number {
 
 /** Resolves a label's position along a path (given as a polyline) into where to draw it. */
 export function layoutLabel(label: ConnectionLabel, points: readonly Point[]): LabelLayout {
-  const { point, angle } = samplePolyline(points, labelDistance(label.position, polylineLength(points)))
+  const length = polylineLength(points)
+  const distance = labelDistance(label.position, length)
+  const { point, angle } = samplePolyline(points, distance)
   const offset = label.offset ?? 0
   const radians = (angle * Math.PI) / 180
   return {
@@ -61,6 +63,7 @@ export function layoutLabel(label: ConnectionLabel, points: readonly Point[]): L
     point: { x: point.x - Math.sin(radians) * offset, y: point.y + Math.cos(radians) * offset },
     angle,
     rotation: label.rotate ? uprightRotation(angle) : 0,
+    position: length > 0 ? distance / length : 0,
     text: label.text,
     className: label.className,
   }

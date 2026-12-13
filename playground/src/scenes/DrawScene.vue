@@ -3,7 +3,6 @@ import { computed, ref } from 'vue'
 import {
   VisualLinker,
   VLConnectionCurveEnum,
-  VLMarkerShapeEnum,
   type ConnectionDescriptor,
   type VisualLinkerConfig,
 } from '@macrulez/visual-linker-vue'
@@ -38,7 +37,7 @@ const config = computed<VisualLinkerConfig>(() => ({
     width: 2.5,
     draw: drawConfig(),
   },
-  markers: { end: { shape: VLMarkerShapeEnum.ARROW } },
+  ports: { show: 'connected' },
   interaction: { hover: true },
 }))
 
@@ -52,6 +51,7 @@ const connections = computed<ConnectionDescriptor[]>(() => [
       dashed: dashed.value,
       draw: autoplay.value ? drawConfig() || undefined : undefined,
     },
+    labels: [{ id: 'ab-mid', position: 0.5, text: 'draw' }],
   },
   {
     id: 'ac',
@@ -90,7 +90,7 @@ function restartAll() {
     <p class="intro">
       Lines grow from the source port to the target and shrink back.
       <code>draw.play</code> / <code>reverse</code> / <code>pause</code> / <code>restart</code> are per connection. Set
-      <code>opacity: { from, to }</code> to fade the stroke (and its markers) between those ends as it grows (<code
+      <code>opacity: { from, to }</code> to fade the stroke, port dots and labels between those ends as it grows (<code
         >true</code
       >
       is 0→1). Static line opacity is a separate layer (<code>lines.opacity</code> / block / <code>style.opacity</code>)

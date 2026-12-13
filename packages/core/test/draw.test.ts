@@ -301,3 +301,278 @@ describe('connection draw', () => {
     expect(line().style.strokeOpacity).toBe('')
   })
 })
+
+describe('draw fade covers ports and labels', () => {
+  let engine: VisualLinker | undefined
+  afterEach(() => {
+    engine?.destroy()
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
+
+  function opacityOf(el: SVGElement | null) {
+    if (!el) return 1
+    return el.style.opacity === '' ? 1 : Number(el.style.opacity)
+  }
+
+  function mockDrawClock() {
+    let now = 0
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      frames.length = 0
+    })
+    return {
+      advance(ms: number) {
+        now += ms
+        const queued = frames.splice(0)
+        for (const cb of queued) cb(now)
+      },
+    }
+  }
+
+  function makeBlock(id: string, left: number, top = 0, parent: HTMLElement = document.body) {
+    const el = document.createElement('div')
+    el.getBoundingClientRect = () => new DOMRect(left, top, 100, 40)
+    parent.appendChild(el)
+    return { id, el }
+  }
+
+  function portsOf(container: HTMLElement) {
+    return [...container.querySelectorAll('circle.vl-port')] as SVGCircleElement[]
+  }
+
+  it('1. omit opacity — ports and labels stay as in 0.5.2', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      {
+        id: 'ab',
+        from: { blockId: 'a' },
+        to: { blockId: 'b' },
+        style: { draw: { duration: 1000 } },
+        labels: [{ id: 'mid', position: 0.5, text: 'go' }],
+      },
+    ])
+    const dots = portsOf(container)
+    expect(dots.length).toBe(2)
+    for (const dot of dots) expect(dot.style.opacity).toBe('')
+    const label = container.querySelector('g.vl-label') as SVGGElement
+    expect(label).toBeTruthy()
+    expect(label.style.opacity).toBe('')
+  })
+
+  it('2. opacity: true — ports 0 at progress 0 and PortStyle at 1', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected', opacity: 0.8 } })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const dots = portsOf(container)
+    expect(dots.length).toBe(2)
+    for (const dot of dots) expect(opacityOf(dot)).toBeCloseTo(0)
+    clock.advance(1000)
+    for (const dot of dots) expect(opacityOf(dot)).toBeCloseTo(0.8)
+  })
+
+  it('3. shared physical point stays opaque while a sibling line draws', () => {
+    mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    engine.setBlocks([
+      makeBlock('a', 0, 0, container),
+      makeBlock('b', 300, 0, container),
+      makeBlock('c', 300, 80, container),
+    ])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' } },
+      { id: 'ac', from: { blockId: 'a' }, to: { blockId: 'c' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const byCx = new Map(portsOf(container).map((dot) => [Math.round(Number(dot.getAttribute('cx'))), dot]))
+    const hub = byCx.get(100) ?? portsOf(container).find((dot) => Number(dot.getAttribute('cx')) < 150)!
+    expect(opacityOf(hub)).toBeCloseTo(1)
+  })
+
+  it('4. distinct spread points — only the drawing connection’s port follows it', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected', spread: { gap: 20 } } })
+    engine.setBlocks([
+      makeBlock('a', 0, 0, container),
+      makeBlock('b', 300, 0, container),
+      makeBlock('c', 300, 80, container),
+    ])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' } },
+      { id: 'ac', from: { blockId: 'a' }, to: { blockId: 'c' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const sourcePorts = portsOf(container).filter((dot) => Number(dot.getAttribute('cx')) < 150)
+    expect(sourcePorts.length).toBe(2)
+    const opacities = sourcePorts.map((dot) => opacityOf(dot)).sort((x, y) => x - y)
+    expect(opacities[0]).toBeCloseTo(0)
+    expect(opacities[1]).toBeCloseTo(1)
+    clock.advance(1000)
+    for (const dot of sourcePorts) expect(opacityOf(dot)).toBeCloseTo(1)
+  })
+
+  it('5. reverse on the only occupant returns the port to `from`', () => {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      {
+        id: 'ab',
+        from: { blockId: 'a' },
+        to: { blockId: 'b' },
+        style: { draw: { duration: 0, opacity: { from: 0.2, to: 1 } } },
+      },
+    ])
+    for (const dot of portsOf(container)) expect(opacityOf(dot)).toBeCloseTo(1)
+    expect(engine.draw.reverse('ab')).toBe(true)
+    for (const dot of portsOf(container)) expect(opacityOf(dot)).toBeCloseTo(0.2)
+  })
+
+  it('6. fadeEdge 0.5 × draw factor 0.5 → port opacity 0.25', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    container.getBoundingClientRect = () => new DOMRect(0, 0, 800, 400)
+    document.body.appendChild(container)
+    const scroller = document.createElement('div')
+    scroller.style.overflow = 'auto'
+    scroller.getBoundingClientRect = () => new DOMRect(0, 0, 200, 100)
+    container.appendChild(scroller)
+    const row = document.createElement('div')
+    row.getBoundingClientRect = () => new DOMRect(0, 10, 100, 20)
+    scroller.appendChild(row)
+    const target = document.createElement('div')
+    target.getBoundingClientRect = () => new DOMRect(500, 40, 100, 20)
+    container.appendChild(target)
+    engine = createVisualLinker(container, { ports: { show: 'connected', fadeEdge: 40 } })
+    engine.setBlocks([
+      { id: 'a', el: row },
+      { id: 'b', el: target },
+    ])
+    engine.setConnections([
+      { id: 'x', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const source = portsOf(container).find((dot) => Number(dot.getAttribute('cx')) < 200)!
+    expect(opacityOf(source)).toBeCloseTo(0)
+    clock.advance(500)
+    expect(opacityOf(source)).toBeCloseTo(0.25)
+  })
+
+  it('7. engine label at position 0.5 stays hidden until progress reaches it', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: false } })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      {
+        id: 'ab',
+        from: { blockId: 'a' },
+        to: { blockId: 'b' },
+        style: { curve: 'straight', draw: { duration: 1000, opacity: true } },
+        labels: [{ id: 'mid', position: 0.5, text: 'mid' }],
+      },
+    ])
+    const label = () => container.querySelector('g.vl-label') as SVGGElement
+    expect(opacityOf(label())).toBeCloseTo(0)
+    clock.advance(400)
+    expect(opacityOf(label())).toBeCloseTo(0)
+    clock.advance(200)
+    expect(opacityOf(label())).toBeGreaterThan(0.5)
+    clock.advance(400)
+    expect(opacityOf(label())).toBeCloseTo(1)
+  })
+
+  it('8. hit path opacity and pointer-events stay unchanged', () => {
+    mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const hit = container.querySelector('path.vl-connection-hit') as SVGPathElement
+    expect(hit.style.strokeOpacity).toBe('')
+    expect(hit.style.opacity).toBe('')
+    expect(hit.style.pointerEvents).toBe('')
+  })
+
+  it('9. unconnected show:all port is not tied to an unrelated drawing line', () => {
+    mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const extra = document.createElement('div')
+    extra.getBoundingClientRect = () => new DOMRect(10, 30, 20, 10)
+    engine = createVisualLinker(container, { ports: { show: 'all' } })
+    const a = makeBlock('a', 0, 0, container)
+    a.el.appendChild(extra)
+    engine.setBlocks([
+      { ...a, ports: [{ id: 'idle', target: extra, side: 'left' }] },
+      makeBlock('b', 300, 0, container),
+    ])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    const idle = portsOf(container).find((dot) => Number(dot.getAttribute('cx')) < 50)
+    expect(idle).toBeTruthy()
+    expect(opacityOf(idle!)).toBeCloseTo(1)
+  })
+
+  it('11. markers.start + ports.show false — marker fade only, no extra port circle', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, {
+      ports: { show: false },
+      markers: { start: { shape: 'circle' } },
+    })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    expect(portsOf(container)).toHaveLength(0)
+    const fade = container.querySelector('g.vl-draw-fade')
+    expect(fade).toBeTruthy()
+    expect(fade!.getAttribute('opacity')).toBe('0')
+    clock.advance(1000)
+    expect(container.querySelector('g.vl-draw-fade')!.getAttribute('opacity')).toBe('1')
+  })
+
+  it('layout event includes draw snapshot and port opacity while fading', () => {
+    mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    let last: { connections: { draw?: { progress: number; opacity: number } }[]; ports: { opacity?: number }[] } = {
+      connections: [],
+      ports: [],
+    }
+    engine.on('layout', (payload) => {
+      last = payload
+    })
+    engine.setBlocks([makeBlock('a', 0, 0, container), makeBlock('b', 300, 0, container)])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000, opacity: true } } },
+    ])
+    expect(last.connections[0]?.draw?.progress).toBeCloseTo(0)
+    expect(last.connections[0]?.draw?.opacity).toBeCloseTo(0)
+    expect(last.ports.some((port) => port.opacity === 0)).toBe(true)
+  })
+})

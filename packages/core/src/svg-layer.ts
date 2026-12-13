@@ -90,6 +90,8 @@ export interface SvgLabelInput {
   rotation: number
   text: string
   className?: string
+  /** Resolved 0..1 along the path; labels stay hidden while draw progress is below this. */
+  along?: number
 }
 
 export interface SvgPortInput {
@@ -113,6 +115,12 @@ export interface SvgLayerHandlers {
   onConnectionKeydown?: (id: string, event: KeyboardEvent) => void
   onHandlePointerDown?: (key: string, event: PointerEvent) => void
   onHandleClick?: (key: string, event: MouseEvent) => void
+  onDrawPaint?: (payload: {
+    id: string
+    progress: number
+    opacity: number
+    ports: { key: string; opacity: number }[]
+  }) => void
 }
 
 const DEFAULT_STYLE = `
@@ -638,6 +646,39 @@ export function createSvgLayer(
     return resolveDrawOpacity(drawViewOf(id).draw, undefined)
   }
 
+  function connectionFactor(id: string): number {
+    const fade = fadeOf(id)
+    const state = draws.get(id)
+    if (!fade || !state) return 1
+    return lerpDrawOpacity(fade.from, fade.to, state.progress)
+  }
+
+  function pointFactor(key: string): number {
+    const input = portInputs.get(key)
+    if (!input?.connectionIds.length) return 1
+    let max = 0
+    for (const id of input.connectionIds) {
+      const factor = connectionFactor(id)
+      if (factor > max) max = factor
+    }
+    return max
+  }
+
+  function portsOfConnection(id: string): { key: string; opacity: number }[] {
+    const result: { key: string; opacity: number }[] = []
+    for (const [key, input] of portInputs) {
+      if (!input.connectionIds.includes(id)) continue
+      result.push({ key, opacity: pointFactor(key) })
+    }
+    return result
+  }
+
+  function drawSnapshot(id: string): { progress: number; opacity: number } | null {
+    const state = draws.get(id)
+    if (!state) return null
+    return { progress: state.progress, opacity: connectionFactor(id) }
+  }
+
   function applyDrawMarkerFade(id: string, factor: number | null) {
     const used = connectionMarkers.get(id)
     if (!used) return
@@ -688,6 +729,14 @@ export function createSvgLayer(
     const done = state.raf === null && state.progress >= 1 - 1e-4
     const flow = flows.get(id)
     applyDrawFade(id, el, state, flow)
+    applyDrawPorts(id)
+    applyDrawLabels(id)
+    handlers.onDrawPaint?.({
+      id,
+      progress: state.progress,
+      opacity: connectionFactor(id),
+      ports: portsOfConnection(id),
+    })
     if (done) {
       el.removeAttribute('mask')
       flow?.removeAttribute('mask')
@@ -875,6 +924,7 @@ export function createSvgLayer(
     const input = portInputs.get(key)
     const active = statesForAny(input?.connectionIds ?? [])
     const portStyle = portStyleOf(input, active)
+    const factor = pointFactor(key)
     const extras = input
       ? [
           input.role ?? '',
@@ -887,6 +937,7 @@ export function createSvgLayer(
           portStyle.stroke ?? '',
           portStyle.strokeWidth ?? '',
           portStyle.opacity ?? '',
+          factor,
         ].join(',')
       : ''
     const paintKey = `${configVersion}|${stateBits(active)}|${extras}`
@@ -910,11 +961,22 @@ export function createSvgLayer(
     setStyle(el, 'fill', portStyle.fill)
     setStyle(el, 'stroke', portStyle.stroke)
     setStyle(el, 'stroke-width', portStyle.strokeWidth)
-    setStyle(el, 'opacity', portStyle.opacity)
+    const opacity = factor >= 1 - 1e-4 ? portStyle.opacity : (portStyle.opacity ?? 1) * factor
+    setStyle(el, 'opacity', opacity)
+  }
+
+  function applyDrawPorts(id: string) {
+    for (const [key, el] of ports) {
+      const input = portInputs.get(key)
+      if (!input?.connectionIds.includes(id)) continue
+      paintPort(key, el)
+    }
   }
 
   function labelPaintKey(input: SvgLabelInput): string {
     const active = statesFor(input.connectionId)
+    const factor = connectionFactor(input.connectionId)
+    const hidden = !labelReached(input)
     return [
       configVersion,
       stateBits(active),
@@ -923,7 +985,17 @@ export function createSvgLayer(
       input.point.x,
       input.point.y,
       input.rotation,
+      input.along ?? '',
+      factor,
+      hidden ? 1 : 0,
     ].join('|')
+  }
+
+  function labelReached(input: SvgLabelInput): boolean {
+    if (!fadeOf(input.connectionId)) return true
+    const state = draws.get(input.connectionId)
+    if (!state) return true
+    return state.progress + 1e-4 >= (input.along ?? 0.5)
   }
 
   function labelStyleFor(input: SvgLabelInput) {
@@ -944,9 +1016,20 @@ export function createSvgLayer(
     setStyle(rect, 'fill', labelStyle.background)
     setStyle(rect, 'stroke', labelStyle.border)
     setStyle(text, 'fill', labelStyle.color)
-    setStyle(g, 'opacity', labelStyle.opacity)
+    const factor = connectionFactor(input.connectionId)
+    const reached = labelReached(input)
+    const opacity = !reached ? 0 : factor >= 1 - 1e-4 ? labelStyle.opacity : (labelStyle.opacity ?? 1) * factor
+    setStyle(g, 'opacity', opacity)
     setStyle(text, 'font-size', labelStyle.fontSize != null ? `${labelStyle.fontSize}px` : undefined)
     return labelStyle
+  }
+
+  function applyDrawLabels(id: string) {
+    const keys: string[] = []
+    for (const [key, input] of labelInputs) {
+      if (input.connectionId === id) keys.push(key)
+    }
+    if (keys.length) paintLabels(keys)
   }
 
   function writeLabelBox(input: SvgLabelInput, g: SVGGElement, size: { width: number; height: number }) {
@@ -1448,6 +1531,8 @@ export function createSvgLayer(
     reverseDraw,
     pauseDraw,
     restartDraw,
+    drawSnapshot,
+    portPointFactor: pointFactor,
     destroy,
   }
 }
