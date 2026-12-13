@@ -460,6 +460,13 @@ ports and lines recompute on rAF from `getBoundingClientRect` without a
 consumer `refresh()` per frame. The path length is remeasured whenever
 the route changes.
 
+**Gotchas (0.5.4).** Progress is **arc length** — a bezier is not even in
+screen space. Mask 64 is large on short edges; `'auto'` exists. Easing is
+optional; omit = linear. The engine is vsync rAF; **`fps` is stop-motion,
+not a smoother**. Do not re-render the app from the `draw` event except
+overlay slots. Omit the new fields → 0.5.3. See
+[`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md) §3.11.
+
 #### Selecting connections, keyboard and screen readers
 
 ```ts
@@ -674,14 +681,18 @@ linker.on('layout', ({ connections, ports }) => {
 
 `block:dragstart`/`drag`/`dragend`, `block:mouseenter`/`mouseleave`,
 `connection:click`/`mouseenter`/`mouseleave`/`selectionchange`/`delete-request`, `connect:start`,
-`connection:create-request`/`create-cancel`, and `layout` — every `on()`
-call returns its own unsubscribe function.
+`connection:create-request`/`create-cancel`, `layout`, and a cheap `draw`
+tick (`{ id, progress, opacity, ports }`) from the same rAF as the mask —
+`progress` is eased (and fps-quantized if `fps` is on). Do not re-render
+the rest of the app from `draw`; overlay slots already patch in place.
+Every `on()` call returns its own unsubscribe function.
 
 ---
 
 ## Documentation & links
 
 - 📖 **Full documentation:** [npm.vuecraft.ru/en/packages/visual-linker](https://npm.vuecraft.ru/en/packages/visual-linker/guide/engine-api.html)
+- 📐 **In-repo spec:** [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md)
 - 🌐 **VueCraft:** [vuecraft.ru/en](https://vuecraft.ru/en)
 - 👤 **Author:** [macrulez.ru/en](https://macrulez.ru/en)
 - 💻 **GitHub:** [macrulezru/visual-linker/packages/core](https://github.com/macrulezru/visual-linker/tree/master/packages/core)

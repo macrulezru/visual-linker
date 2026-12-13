@@ -114,9 +114,11 @@ function restartAll() {
         >true</code
       >
       is 0→1). Optional <code>easing</code> is a CSS cubic-bezier (omit = linear). <code>maskWidth: 'auto'</code> thins
-      the reveal cap on short edges. <code>fps</code> is stop-motion stepping, not a smoother — leave it at 0 for vsync
-      rAF. Static line opacity is a separate layer (<code>lines.opacity</code> / block / <code>style.opacity</code>) and
-      does not need draw. Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS
+      the reveal cap on short edges. Progress is <strong>arc length</strong> — a bezier is not even in screen space.
+      <code>fps</code> is stop-motion stepping, not a smoother — leave it at 0 for vsync rAF. Do not re-render the app
+      from the engine <code>draw</code> event except overlay slots. Static line opacity is a separate layer
+      (<code>lines.opacity</code> / block / <code>style.opacity</code>) and does not need draw. Dashed strokes keep
+      their dash pattern. Slide the right-hand block with a CSS
       <code>translate</code> on a <em>parent</em> wrapper (the block itself stays <code>translate: none</code>) — ports
       and lines follow the live box.
     </p>

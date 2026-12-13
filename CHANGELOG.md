@@ -29,6 +29,9 @@ from that event; overlay slots already patch in place.
 `paintDraw` only dirties the drawing connection’s ports and labels (and
 skips them entirely when fade is off). Marker hide rules are unchanged.
 
+Spec, gotchas, and the tests that must hold: [`docs/TECH_SPEC.md`](docs/TECH_SPEC.md)
+§3.11.
+
 ## 0.5.3
 
 ### Draw fade covers ports and labels

@@ -602,6 +602,7 @@ describe('draw fade covers ports and labels', () => {
 })
 
 describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
+  // Spec tests 1–7: docs/TECH_SPEC.md §3.11. Omit new fields = 0.5.3.
   let engine: VisualLinker | undefined
   afterEach(() => {
     engine?.destroy()
@@ -805,6 +806,26 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
     expect(line().style.strokeOpacity).toBe('')
     expect(quantizeDrawTime(0.2, 200, 1000, null)).toBeCloseTo(0.2)
     expect(computeDrawProgress(0, 1, 0.2, 200, 1000, null, null)).toBeCloseTo(0.2)
+  })
+
+  it('paintDraw with fade off does not rewrite a resting sibling port', () => {
+    const clock = mockDrawClock()
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, { ports: { show: 'connected' } })
+    engine.setBlocks([
+      makeBlock('a', 0, container),
+      makeBlock('b', 300, container),
+      makeBlock('c', 600, container),
+    ])
+    engine.setConnections([
+      { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000 } } },
+      { id: 'ac', from: { blockId: 'a' }, to: { blockId: 'c' } },
+    ])
+    const dots = () => [...container.querySelectorAll('circle.vl-port')] as SVGCircleElement[]
+    const resting = dots().map((dot) => dot.style.opacity)
+    clock.advance(200)
+    expect(dots().map((dot) => dot.style.opacity)).toEqual(resting)
   })
 
   it('invalid easing string falls back to linear and warns once', () => {
