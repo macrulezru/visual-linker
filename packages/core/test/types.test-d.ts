@@ -50,6 +50,11 @@ test('draw is an optional line option', () => {
   expectTypeOf<{ from: 0; to: 1 }>().toMatchTypeOf<ConnectionDrawOpacity>()
   expectTypeOf<{ opacity: { from: 0.2; to: 0.8 } }>().toMatchTypeOf<ConnectionDraw>()
   expectTypeOf<{ opacity: false }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ easing: 'cubic-bezier(0.2, 0, 0, 1)' }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ easing: { x1: 0.2; y1: 0; x2: 0; y2: 1 } }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ maskWidth: 'auto' }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ maskWidth: 24 }>().toMatchTypeOf<ConnectionDraw>()
+  expectTypeOf<{ fps: 12 }>().toMatchTypeOf<ConnectionDraw>()
 })
 
 test('nudge is a number or {x,y} on config, block and port', () => {

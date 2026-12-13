@@ -1,22 +1,33 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
+  autoDrawMaskWidth,
+  computeDrawProgress,
   drawRevealOffset,
   estimatePathLength,
   lerpDrawOpacity,
   mergeDraw,
+  parseDrawEasing,
+  quantizeDrawTime,
   resolveDraw,
   resolveDrawDuration,
   resolveDrawOpacity,
+  sampleCubicBezier,
 } from '../src/draw'
-import { DASH_PATTERN, DEFAULT_DRAW_DURATION } from '../src/params'
+import { DASH_PATTERN, DEFAULT_DRAW_DURATION, DRAW_MASK_STROKE_WIDTH } from '../src/params'
 import { mergeConfig } from '../src/config'
 import { createVisualLinker, type VisualLinker } from '../src/visual-linker'
+
+const LINEAR_DRAW = {
+  easing: null,
+  maskWidth: DRAW_MASK_STROKE_WIDTH,
+  fps: null,
+}
 
 describe('resolveDraw', () => {
   it('is off unless enabled; own setting beats the default, and `false` opts out of an inherited one', () => {
     expect(resolveDraw(undefined, undefined)).toBeNull()
     expect(resolveDraw(false, true)).toBeNull()
-    expect(resolveDraw(undefined, true)).toEqual({ duration: DEFAULT_DRAW_DURATION, opacity: null })
+    expect(resolveDraw(undefined, true)).toEqual({ duration: DEFAULT_DRAW_DURATION, opacity: null, ...LINEAR_DRAW })
     expect(resolveDraw({ duration: 120 }, { duration: 10 })!.duration).toBe(120)
   })
 
@@ -38,10 +49,12 @@ describe('resolveDraw', () => {
     expect(resolveDraw({ duration: 400 }, { duration: 10, opacity: true })).toEqual({
       duration: 400,
       opacity: { from: 0, to: 1 },
+      ...LINEAR_DRAW,
     })
     expect(resolveDraw(true, { duration: 90, opacity: true })).toEqual({
       duration: 90,
       opacity: { from: 0, to: 1 },
+      ...LINEAR_DRAW,
     })
     expect(resolveDraw({ opacity: false }, { opacity: true })!.opacity).toBeNull()
     expect(resolveDraw({ duration: 400 }, undefined)!.opacity).toBeNull()
@@ -56,6 +69,17 @@ describe('resolveDraw', () => {
       to: 0.5,
     })
     expect(mergeDraw({ opacity: { from: 0.2, to: 0.8 } }, { opacity: true })).toEqual({ opacity: true })
+    expect(
+      mergeDraw({ duration: 500, easing: 'cubic-bezier(0.2, 0, 0, 1)', maskWidth: 'auto' }, { duration: 200 }),
+    ).toEqual({
+      duration: 200,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      maskWidth: 'auto',
+    })
+    expect(resolveDraw({ duration: 400 }, { easing: 'linear', maskWidth: 64 })!.easing).toBeNull()
+    expect(resolveDraw({ maskWidth: 'auto' }, true)!.maskWidth).toBe('auto')
+    expect(resolveDraw({ fps: 8 }, true)!.fps).toBe(8)
+    expect(resolveDraw({ fps: 0 }, true)!.fps).toBeNull()
   })
 
   it('clamps fade ends to 0..1 and treats true as 0→1', () => {
@@ -574,5 +598,220 @@ describe('draw fade covers ports and labels', () => {
     expect(last.connections[0]?.draw?.progress).toBeCloseTo(0)
     expect(last.connections[0]?.draw?.opacity).toBeCloseTo(0)
     expect(last.ports.some((port) => port.opacity === 0)).toBe(true)
+  })
+})
+
+describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
+  let engine: VisualLinker | undefined
+  afterEach(() => {
+    engine?.destroy()
+    document.body.innerHTML = ''
+    vi.restoreAllMocks()
+  })
+
+  function mockDrawClock() {
+    let now = 0
+    const frames: FrameRequestCallback[] = []
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    vi.spyOn(performance, 'now').mockImplementation(() => now)
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((cb) => {
+      frames.push(cb)
+      return frames.length
+    })
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation(() => {
+      frames.length = 0
+    })
+    return {
+      now: () => now,
+      advance(ms: number) {
+        now += ms
+        const queued = frames.splice(0)
+        for (const cb of queued) cb(now)
+      },
+    }
+  }
+
+  function makeBlock(id: string, left: number, parent: HTMLElement, width = 100, height = 40) {
+    const el = document.createElement('div')
+    el.getBoundingClientRect = () => new DOMRect(left, 0, width, height)
+    parent.appendChild(el)
+    return { id, el }
+  }
+
+  function setup(
+    style: object,
+    options: Parameters<typeof createVisualLinker>[1] = {},
+    blocks?: { a: number; b: number },
+  ) {
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    engine = createVisualLinker(container, mergeConfig({ ports: { show: false } }, options))
+    const aLeft = blocks?.a ?? 0
+    const bLeft = blocks?.b ?? 300
+    engine.setBlocks([makeBlock('a', aLeft, container), makeBlock('b', bLeft, container)])
+    engine.setConnections([{ id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style }])
+    const line = () => container.querySelector('path.vl-connection') as SVGPathElement
+    const maskPath = () => container.querySelector('mask path.vl-draw-mask') as SVGPathElement | null
+    const hit = () => container.querySelector('path.vl-connection-hit') as SVGPathElement
+    return { container, line, maskPath, hit }
+  }
+
+  function refEase(x: number, x1: number, y1: number, x2: number, y2: number): number {
+    let lo = 0
+    let hi = 1
+    for (let i = 0; i < 40; i++) {
+      const mid = (lo + hi) / 2
+      const u = 1 - mid
+      const xm = 3 * u * u * mid * x1 + 3 * u * mid * mid * x2 + mid * mid * mid
+      if (xm < x) lo = mid
+      else hi = mid
+    }
+    const t = (lo + hi) / 2
+    const u = 1 - t
+    return 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t
+  }
+
+  it('1. omit new fields — mask 64, linear t, same as 0.5.3', () => {
+    const clock = mockDrawClock()
+    const { maskPath, line } = setup({ draw: { duration: 1000, opacity: { from: 0.2, to: 0.8 } } })
+    expect(maskPath()!.getAttribute('stroke-width')).toBe(String(DRAW_MASK_STROKE_WIDTH))
+    expect(resolveDraw({ duration: 1000 }, undefined)).toEqual({
+      duration: 1000,
+      opacity: null,
+      ...LINEAR_DRAW,
+    })
+    clock.advance(500)
+    expect(Number(line().style.strokeOpacity)).toBeCloseTo(0.5)
+    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(Number(maskPath()!.style.strokeDasharray) * 0.5)
+  })
+
+  it('2. path length 100px, width 1.3, maskWidth auto — cap is not ~32px', () => {
+    mockDrawClock()
+    const { maskPath } = setup(
+      { curve: 'straight', width: 1.3, draw: { duration: 1000, maskWidth: 'auto' } },
+      {},
+      { a: 0, b: 200 },
+    )
+    const length = Number(maskPath()!.style.strokeDasharray)
+    expect(length).toBeCloseTo(100, 0)
+    const width = Number(maskPath()!.getAttribute('stroke-width'))
+    expect(width).toBeCloseTo(autoDrawMaskWidth(1.3))
+    expect(width).toBeLessThan(20)
+    expect(width / 2).toBeLessThan(length * 0.1 + 1e-6)
+  })
+
+  it('2b. at progress 0.2 the auto mask tip is not ~30px ahead of a 32px cap', () => {
+    const clock = mockDrawClock()
+    const { maskPath } = setup(
+      { curve: 'straight', width: 1.3, draw: { duration: 1000, maskWidth: 'auto' } },
+      {},
+      { a: 0, b: 200 },
+    )
+    clock.advance(200)
+    const length = Number(maskPath()!.style.strokeDasharray)
+    const revealed = length - Number(maskPath()!.style.strokeDashoffset)
+    const cap = Number(maskPath()!.getAttribute('stroke-width')) / 2
+    expect(revealed).toBeCloseTo(length * 0.2, 0)
+    expect(cap).toBeCloseTo(autoDrawMaskWidth(1.3) / 2)
+    expect(revealed + cap).toBeLessThan(length * 0.2 + 32 - 5)
+  })
+
+  it('3. cubic-bezier(0.2, 0, 0, 1) at raw 0.2 matches CSS bezier; reverse uses the same ease(u)', () => {
+    const curve = parseDrawEasing('cubic-bezier(0.2, 0, 0, 1)')!
+    const expected = refEase(0.2, 0.2, 0, 0, 1)
+    expect(sampleCubicBezier(curve, 0.2)).toBeCloseTo(expected, 2)
+    expect(Math.abs(sampleCubicBezier(curve, 0.2) - expected)).toBeLessThan(0.02)
+
+    const clock = mockDrawClock()
+    const { maskPath } = setup({
+      draw: { duration: 1000, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    })
+    clock.advance(200)
+    const length = Number(maskPath()!.style.strokeDasharray)
+    const progress = 1 - Number(maskPath()!.style.strokeDashoffset) / length
+    expect(progress).toBeCloseTo(expected, 1)
+    expect(Math.abs(progress - expected)).toBeLessThan(0.02)
+
+    clock.advance(800)
+    expect(engine!.draw.reverse('ab')).toBe(true)
+    clock.advance(200)
+    const reverseProgress = 1 - Number(maskPath()!.style.strokeDashoffset) / length
+    expect(reverseProgress).toBeCloseTo(1 - expected, 1)
+  })
+
+  it('4. unset fps — paintDraw / rAF over 200ms is ~refresh×0.2, not ~8–12', () => {
+    const clock = mockDrawClock()
+    let paints = 0
+    const { container } = setup({ draw: { duration: 1000 } })
+    engine!.on('draw', () => {
+      paints++
+    })
+    paints = 0
+    engine!.draw.restart('ab')
+    const startPaints = paints
+    for (let i = 0; i < 12; i++) clock.advance(1000 / 60)
+    const ticks = paints - startPaints
+    expect(ticks).toBeGreaterThan(10)
+    expect(ticks).toBeLessThan(16)
+    expect(container.querySelector('mask path.vl-draw-mask')).toBeTruthy()
+  })
+
+  it('5. fps: 8 holds progress in ~8 steps over 1s; omit fps does not', () => {
+    const clock = mockDrawClock()
+    const stepped: number[] = []
+    setup({ draw: { duration: 1000, fps: 8 } })
+    engine!.on('draw', ({ progress }) => {
+      stepped.push(Math.round(progress * 1000) / 1000)
+    })
+    engine!.draw.restart('ab')
+    stepped.length = 0
+    for (let i = 0; i < 60; i++) clock.advance(1000 / 60)
+    const uniqueStepped = new Set(stepped)
+    expect(uniqueStepped.size).toBeGreaterThan(6)
+    expect(uniqueStepped.size).toBeLessThan(12)
+
+    engine?.destroy()
+    const linear: number[] = []
+    setup({ draw: { duration: 1000 } })
+    engine!.on('draw', ({ progress }) => {
+      linear.push(Math.round(progress * 1000) / 1000)
+    })
+    engine!.draw.restart('ab')
+    linear.length = 0
+    for (let i = 0; i < 12; i++) clock.advance(1000 / 60)
+    expect(new Set(linear).size).toBeGreaterThan(8)
+  })
+
+  it('6. opacity: true still multiplies eased progress; hit path unchanged', () => {
+    const clock = mockDrawClock()
+    const curve = parseDrawEasing('cubic-bezier(0.2, 0, 0, 1)')!
+    const { line, hit } = setup({
+      opacity: 0.5,
+      draw: { duration: 1000, opacity: true, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
+    })
+    clock.advance(200)
+    const eased = sampleCubicBezier(curve, 0.2)
+    expect(Number(line().style.strokeOpacity)).toBeCloseTo(0.5 * eased, 2)
+    expect(hit().style.strokeOpacity).toBe('')
+    expect(hit().style.opacity).toBe('')
+    expect(hit().style.pointerEvents).toBe('')
+  })
+
+  it('play without draw config still has duration 400, no easing, no fps, mask 64', () => {
+    mockDrawClock()
+    const { maskPath, line } = setup({})
+    expect(engine!.draw.play('ab')).toBe(true)
+    expect(maskPath()!.getAttribute('stroke-width')).toBe(String(DRAW_MASK_STROKE_WIDTH))
+    expect(line().style.strokeOpacity).toBe('')
+    expect(quantizeDrawTime(0.2, 200, 1000, null)).toBeCloseTo(0.2)
+    expect(computeDrawProgress(0, 1, 0.2, 200, 1000, null, null)).toBeCloseTo(0.2)
+  })
+
+  it('invalid easing string falls back to linear and warns once', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    expect(parseDrawEasing('ease-in-out')).toBeNull()
+    expect(parseDrawEasing('not-a-curve')).toBeNull()
+    expect(warn).toHaveBeenCalled()
+    expect(computeDrawProgress(0, 1, 0.2, 200, 1000, parseDrawEasing('bogus'), null)).toBeCloseTo(0.2)
   })
 })

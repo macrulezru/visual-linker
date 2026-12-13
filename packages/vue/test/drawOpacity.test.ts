@@ -92,3 +92,40 @@ describe('static line opacity', () => {
     wrapper.unmount()
   })
 })
+
+describe('style.draw easing / maskWidth / fps are JSON-serializable', () => {
+  it('accepts cubic-bezier, maskWidth auto, and fps on a connection', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    const connections = ref<ConnectionDescriptor[]>([
+      {
+        id: 'ab',
+        from: { blockId: 'a' },
+        to: { blockId: 'b' },
+        style: {
+          draw: {
+            duration: 0,
+            opacity: true,
+            easing: 'cubic-bezier(0.2, 0, 0, 1)',
+            maskWidth: 'auto',
+            fps: 12,
+          },
+        },
+      },
+    ])
+    expect(() => JSON.stringify(connections.value)).not.toThrow()
+
+    const Host = defineComponent({
+      setup() {
+        return () =>
+          h(VisualLinker, { connections: connections.value }, () => [
+            withDirectives(h('div', { class: 'card-a' }, 'A'), [[vVlBlock, 'a']]),
+            withDirectives(h('div', { class: 'card-b' }, 'B'), [[vVlBlock, 'b']]),
+          ])
+      },
+    })
+    const wrapper = mount(Host, { attachTo: document.body })
+    await flushPromises()
+    expect(document.querySelector('path.vl-connection')).toBeTruthy()
+    wrapper.unmount()
+  })
+})

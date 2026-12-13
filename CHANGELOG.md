@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.5.4
+
+### Draw easing, short-edge mask, keep vsync
+
+Additive `ConnectionDraw` fields. Omit them and draw is byte-identical to
+0.5.3 (linear time, mask 64, one `requestAnimationFrame` per display
+refresh). None of these are defaults in the packages or the Nuxt module.
+
+- **`easing`** — CSS `cubic-bezier(x1, y1, x2, y2)` string or
+  `{ x1, y1, x2, y2 }`. Maps raw time 0..1 onto progress. Reverse still
+  lerps `from → to` with the same `ease(u)` (it does not invert control
+  points). `linear` / omit = 0.5.3. Invalid string → linear + a dev warning.
+- **`maskWidth`** — omit = 64. `'auto'` tracks the current stroke
+  (`max(width * 8, 8)`) so an 80–200px overlay edge does not get a ~32px
+  along-path round cap. A 100px edge still has a residual cap of about
+  10% of length at a 2.5px stroke.
+- **`fps`** — optional stop-motion. Omit / 0 / ≥ display refresh = every
+  rAF. A positive N below refresh quantizes **visual** progress to N
+  steps per second. This is not a smoother and not a performance budget:
+  when `fps` is unset the engine does not skip `paintDraw`.
+
+Draw progress is **arc length**. A bezier is not even in screen space
+(slow near the ports, faster on the bow). Vue `#port` / `#marker`
+opacity ticks from the `draw` event — do not re-render the application
+from that event; overlay slots already patch in place.
+
+`paintDraw` only dirties the drawing connection’s ports and labels (and
+skips them entirely when fade is off). Marker hide rules are unchanged.
+
 ## 0.5.3
 
 ### Draw fade covers ports and labels

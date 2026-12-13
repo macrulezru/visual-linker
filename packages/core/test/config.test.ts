@@ -125,6 +125,25 @@ describe('resolveLines', () => {
     })
   })
 
+  it('merges draw easing, maskWidth and fps field-by-field', () => {
+    expect(
+      resolveLines(
+        { draw: { duration: 500, easing: 'cubic-bezier(0.2, 0, 0, 1)', maskWidth: 'auto', fps: 12 } },
+        { draw: { duration: 400 } },
+      ).draw,
+    ).toEqual({
+      duration: 400,
+      easing: 'cubic-bezier(0.2, 0, 0, 1)',
+      maskWidth: 'auto',
+      fps: 12,
+    })
+    expect(
+      resolveLines({ draw: { easing: { x1: 0.2, y1: 0, x2: 0, y2: 1 } } }, { draw: { easing: { x2: 1 } } }).draw,
+    ).toEqual({
+      easing: { x1: 0.2, y1: 0, x2: 1, y2: 1 },
+    })
+  })
+
   it('returns the group config as is without a connection style', () => {
     const group: LinesConfig = { color: 'red' }
     expect(resolveLines(group, undefined)).toBe(group)

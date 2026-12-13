@@ -124,6 +124,11 @@ export const DASH_PATTERN = '6 4'
 export const DEFAULT_DRAW_DURATION = 400
 /** Stroke width of the reveal mask — wider than any typical line so dashes/markers stay covered. */
 export const DRAW_MASK_STROKE_WIDTH = 64
+/** `maskWidth: 'auto'` = `max(lineWidth * ratio, min)` so short edges do not get a 32px along-path cap. */
+export const DRAW_AUTO_MASK_WIDTH_RATIO = 8
+export const DRAW_AUTO_MASK_WIDTH_MIN = 8
+/** Fallback display refresh (Hz) when `screen.refreshRate` is missing. Used only to ignore `fps` ≥ refresh. */
+export const DISPLAY_REFRESH_HZ_FALLBACK = 60
 
 // --- Animated flow along a connection (flow.ts / svg-layer.ts) ---
 

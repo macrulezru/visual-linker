@@ -22,13 +22,33 @@ const autoplay = ref(true)
 const fade = ref(true)
 const fadeFrom = ref(0)
 const fadeTo = ref(1)
+const easing = ref('linear')
+const maskAuto = ref(false)
+const fps = ref(0)
 const shifted = ref(false)
 const resets = ref(0)
 
+const easingPresets = [
+  { id: 'linear', label: 'linear (0.5.3)' },
+  { id: 'cubic-bezier(0.2, 0, 0, 1)', label: 'cubic-bezier(0.2, 0, 0, 1)' },
+  { id: 'cubic-bezier(0, 0, 0.2, 1)', label: 'ease-out' },
+  { id: 'cubic-bezier(0.4, 0, 1, 1)', label: 'ease-in' },
+]
+
 function drawConfig() {
   if (!autoplay.value) return false
-  if (!fade.value) return { duration: duration.value }
-  return { duration: duration.value, opacity: { from: fadeFrom.value, to: fadeTo.value } }
+  const draw: {
+    duration: number
+    opacity?: { from: number; to: number }
+    easing?: string
+    maskWidth?: 'auto'
+    fps?: number
+  } = { duration: duration.value }
+  if (fade.value) draw.opacity = { from: fadeFrom.value, to: fadeTo.value }
+  if (easing.value !== 'linear') draw.easing = easing.value
+  if (maskAuto.value) draw.maskWidth = 'auto'
+  if (fps.value > 0) draw.fps = fps.value
+  return draw
 }
 
 const config = computed<VisualLinkerConfig>(() => ({
@@ -93,8 +113,10 @@ function restartAll() {
       <code>opacity: { from, to }</code> to fade the stroke, port dots and labels between those ends as it grows (<code
         >true</code
       >
-      is 0→1). Static line opacity is a separate layer (<code>lines.opacity</code> / block / <code>style.opacity</code>)
-      and does not need draw. Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS
+      is 0→1). Optional <code>easing</code> is a CSS cubic-bezier (omit = linear). <code>maskWidth: 'auto'</code> thins
+      the reveal cap on short edges. <code>fps</code> is stop-motion stepping, not a smoother — leave it at 0 for vsync
+      rAF. Static line opacity is a separate layer (<code>lines.opacity</code> / block / <code>style.opacity</code>) and
+      does not need draw. Dashed strokes keep their dash pattern. Slide the right-hand block with a CSS
       <code>translate</code> on a <em>parent</em> wrapper (the block itself stays <code>translate: none</code>) — ports
       and lines follow the live box.
     </p>
@@ -120,6 +142,18 @@ function restartAll() {
         to
         <input v-model.number="fadeTo" type="range" min="0" max="1" step="0.05" :disabled="!fade" />
         <span>{{ fadeTo }}</span>
+      </label>
+      <label>
+        easing
+        <select v-model="easing">
+          <option v-for="preset in easingPresets" :key="preset.id" :value="preset.id">{{ preset.label }}</option>
+        </select>
+      </label>
+      <label><input v-model="maskAuto" type="checkbox" /> mask auto</label>
+      <label>
+        stepping (fps)
+        <input v-model.number="fps" type="range" min="0" max="24" step="1" />
+        <span>{{ fps === 0 ? 'vsync' : `${fps} fps` }}</span>
       </label>
       <label><input v-model="autoplay" type="checkbox" /> autoplay new lines</label>
       <button type="button" @click="shifted = !shifted">{{ shifted ? 'reset' : 'slide' }} CSS transform</button>

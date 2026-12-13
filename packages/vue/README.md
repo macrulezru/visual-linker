@@ -25,7 +25,7 @@ option tuning).
 - **Live discovery** — blocks and ports added, removed or re-marked later (`v-if`, `v-for`, third-party markup) are picked up automatically
 - **Ref/getter-friendly everywhere** — a block's `el`, `dragHandle`, `dragBounds`, and a port's `target`/`anchorEl` all accept a Vue template ref directly
 - **Creating connections** — `@connection-create-request` / `@connection-create-cancel` / `@connect-start`, `connect` on `v-vl-block` / `v-vl-port` (or `data-vl-connect`), and `startConnect` / `completeConnect` / `cancelConnect` / `isConnecting` through a template ref
-- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; set `ConnectionDraw.opacity: true` (`{ from: 0, to: 1 }`) or `{ from, to }` to fade the stroke, port dots and labels with the same progress (`#port` / `#marker` / `#connection-label` receive `opacity`); static line opacity is `config.lines.opacity` / `v-vl-block="{ opacity }"` / `style.opacity` (no draw required); lines follow a CSS translate on a parent inside the linker as they grow
+- **Draw-on / draw-off** — `draw.play` / `reverse` / `pause` / `restart` on the component (or `useVisualLinker()`), duration via `config.lines.draw`; set `ConnectionDraw.opacity: true` (`{ from: 0, to: 1 }`) or `{ from, to }` to fade the stroke, port dots and labels with the same progress (`#port` / `#marker` / `#connection-label` receive `opacity`); optional `easing`, `maskWidth: 'auto'`, and `fps` (stop-motion, not a smoother); static line opacity is `config.lines.opacity` / `v-vl-block="{ opacity }"` / `style.opacity` (no draw required); lines follow a CSS translate on a parent inside the linker as they grow
 - **Port `nudge`** — `config.ports.nudge`, `v-vl-block="{ nudge }"`, `v-vl-port="{ nudge }"` / `data-vl-nudge` (number = outward, `{ x, y }` = CSS px)
 - **Fallback ends and big diagrams** — `fallback` on a connection end, incremental block registry, id-based `connections` diff, `batch` and `stats()`
 - **Three overlay slots** — `#connection-label`, `#port`, `#marker` — HTML content positioned exactly where the engine's own SVG drawing puts each connection/port
@@ -251,6 +251,8 @@ The `#port` slot is rendered for every connectable port (with `ports.show: 'all'
 `{ blockId, portId, point, role, connected, state, hovered, opacity }`; `opacity` is the draw multiplier (1 when fade is
 off). `#marker` and `#connection-label` get the same field (`progress` is optional on labels). Bind it if you want custom
 dots to follow `ConnectionDraw.opacity`. `ports.slotPointerEvents: false` makes port slot content ignore the pointer.
+Do not re-render the surrounding app from the engine `draw` event — slot `opacity` already ticks in place. `fps` on
+`ConnectionDraw` is artistic stepping, not a way to make draw smoother.
 
 #### `useVisualLinkerConnect(linker)`
 
