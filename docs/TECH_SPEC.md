@@ -53,9 +53,20 @@ with the **same** `ease(u)` (do not invert control points).
 
 ### B. Mask
 
-Reveal is an SVG mask: `dashoffset = length * (1 - progress)`, round
-cap/join. Remeasure length on `d` change (`syncDrawPath`). No extra mask
-stack.
+Reveal is an SVG mask whose stroke is the same path as the connector
+(`pathLength="1"`, round cap/join). The visible line keeps its own dash
+pattern; the mask dashoffset is `1 - progress`.
+
+In the browser the mask `stroke-dashoffset` is a CSS animation
+(`@keyframes vl-draw-reveal`). JS writes duration and easing onto the
+mask (`--vl-draw-duration`, `--vl-draw-easing`) and the from/to offsets.
+`requestAnimationFrame` still samples progress for opacity, ports,
+labels, markers, and the `draw` event. Remeasure length on `d` change
+(`syncDrawPath`); `pathLength="1"` keeps the CSS animation valid when
+the live path grows or shrinks. No extra mask stack.
+
+`fps` stop-motion still steps dashoffset from JS. Environments without
+`Element.animate` (unit tests) keep the rAF dashoffset writer.
 
 `ConnectionDraw.maskWidth?: number | 'auto'`
 
@@ -70,9 +81,11 @@ near the ports, faster on the bow) even when `t` is smooth.
 
 ### C. Keep vsync
 
-There is **no FPS cap** as a smoothness control. `startDraw` stays one
-`requestAnimationFrame` per tick until done. Do not `setInterval`. Do
-not skip rAF to “save work” when `fps` is unset.
+There is **no FPS cap** as a smoothness control. The mask dashoffset
+runs as CSS when `fps` is unset; `startDraw` still keeps one
+`requestAnimationFrame` per tick until done so fade / ports / labels /
+`draw` stay in sync. Do not `setInterval`. Do not skip rAF to “save
+work” when `fps` is unset.
 
 If `paintDraw` drops frames, cheapen the per-frame path: only dirty that
 connection’s ports/labels (skip them entirely when fade is off). Do not
