@@ -21,14 +21,17 @@ import {
 import { flowStrokeWidth, resolveFlow } from './flow'
 import {
   autoDrawMaskWidth,
+  canCssAnimateDraw,
   computeDrawProgress,
   drawRevealOffset,
+  formatDrawEasing,
   lerpDrawOpacity,
   pathLengthOf,
   prefersReducedMotion,
   resolveDraw,
   resolveDrawDuration,
   resolveDrawOpacity,
+  type CubicBezier,
 } from './draw'
 import type { Point } from './geometry'
 import { createMarkerElement, markerSignature, resolveMarkerConfig, type ResolvedMarker } from './markers'
@@ -139,6 +142,10 @@ const DEFAULT_STYLE = `
   @keyframes vl-flow-forward { to { stroke-dashoffset: calc(var(--vl-flow-period) * -1); } }
   @keyframes vl-flow-backward { to { stroke-dashoffset: var(--vl-flow-period); } }
   @media (prefers-reduced-motion: reduce) { .vl-flow { animation-name: none !important; } }
+  .vl-draw-mask { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: var(--vl-draw-length, 0); stroke-dashoffset: var(--vl-draw-offset, 0); }
+  .vl-draw-mask--run { animation-name: vl-draw-reveal; animation-duration: var(--vl-draw-duration, 0ms); animation-timing-function: var(--vl-draw-easing, linear); animation-fill-mode: forwards; animation-iteration-count: 1; }
+  @keyframes vl-draw-reveal { from { stroke-dashoffset: var(--vl-draw-from, 0); } to { stroke-dashoffset: var(--vl-draw-to, 0); } }
+  @media (prefers-reduced-motion: reduce) { .vl-draw-mask { animation-name: none !important; } }
   .vl-connection-hit { fill: none; stroke: transparent; stroke-width: ${HIT_AREA_STROKE_WIDTH}; pointer-events: stroke; outline: none; }
   .vl-port { fill: var(--vl-port-fill, ${DEFAULT_PORT_FILL}); stroke: var(--vl-port-stroke-color, ${DEFAULT_PORT_STROKE_COLOR}); stroke-width: var(--vl-port-stroke-width, ${DEFAULT_PORT_STROKE_WIDTH}); r: var(--vl-port-radius, ${DEFAULT_PORT_RADIUS}); }
   .vl-draggable { cursor: grab; }
@@ -259,6 +266,8 @@ export function createSvgLayer(
     baseStrokeOpacity: number | undefined
     baseFlowOpacity: number | undefined
     fading: boolean
+    /** Browser CSS animation owns mask dashoffset; rAF still paints fade / events. */
+    maskCss: boolean
   }
   const draws = new Map<string, DrawState>()
   const handleEls = new Map<string, { group: SVGGElement; hit: SVGCircleElement; dot: SVGCircleElement }>()
@@ -617,6 +626,7 @@ export function createSvgLayer(
       baseStrokeOpacity: !strokeRaw ? undefined : Number(strokeRaw),
       baseFlowOpacity: !flowRaw ? undefined : Number(flowRaw),
       fading: false,
+      maskCss: false,
     }
     draws.set(id, state)
     return state
@@ -766,6 +776,72 @@ export function createSvgLayer(
     if (ghost) ghost.style.opacity = String(factor)
   }
 
+  function writeMaskMetrics(id: string, el: SVGPathElement, state: DrawState) {
+    const width = String(maskWidthPx(id, el))
+    if (state.maskPath.getAttribute('stroke-width') !== width) {
+      state.maskPath.setAttribute('stroke-width', width)
+    }
+    if (state.length > 0) state.maskPath.setAttribute('data-vl-length', String(state.length))
+    state.maskPath.setAttribute('pathLength', '1')
+    state.maskPath.style.strokeDasharray = '1'
+    state.maskPath.style.setProperty('--vl-draw-length', '1')
+  }
+
+  function writeMaskOffset(state: DrawState, progress: number) {
+    const offset = drawRevealOffset(1, progress)
+    state.maskPath.style.strokeDashoffset = `${offset}`
+    state.maskPath.style.setProperty('--vl-draw-offset', `${offset}`)
+  }
+
+  function stopMaskCss(state: DrawState) {
+    state.maskCss = false
+    state.maskPath.classList.remove('vl-draw-mask--run')
+    state.maskPath.style.animation = ''
+  }
+
+  function startMaskCss(state: DrawState, from: number, to: number, duration: number, easing: CubicBezier | null) {
+    const el = state.maskPath
+    el.style.setProperty('--vl-draw-length', '1')
+    el.style.setProperty('--vl-draw-from', `${drawRevealOffset(1, from)}`)
+    el.style.setProperty('--vl-draw-to', `${drawRevealOffset(1, to)}`)
+    el.style.setProperty('--vl-draw-duration', `${duration}ms`)
+    el.style.setProperty('--vl-draw-easing', formatDrawEasing(easing))
+    writeMaskOffset(state, from)
+    el.classList.remove('vl-draw-mask--run')
+    el.style.animation = 'none'
+    void el.getBoundingClientRect()
+    el.style.animation = ''
+    el.classList.add('vl-draw-mask--run')
+    state.maskCss = true
+  }
+
+  function rawDrawTime(state: DrawState, now: number): number {
+    if (state.duration <= 0) return 1
+    if (state.maskCss) {
+      const currentTime = state.maskPath.getAnimations?.()[0]?.currentTime
+      if (currentTime != null && Number.isFinite(Number(currentTime))) {
+        return Math.min(1, Math.max(0, Number(currentTime) / state.duration))
+      }
+    }
+    return Math.min(1, Math.max(0, (now - state.startedAt) / state.duration))
+  }
+
+  function snapshotDrawProgress(id: string, state: DrawState, now: number) {
+    if (state.duration <= 0) return
+    const raw = rawDrawTime(state, now)
+    const elapsed = raw * state.duration
+    const options = resolvedDrawOf(id)
+    state.progress = computeDrawProgress(
+      state.from,
+      state.to,
+      raw,
+      elapsed,
+      state.duration,
+      options?.easing ?? null,
+      options?.fps ?? null,
+    )
+  }
+
   function paintDraw(id: string) {
     const el = paths.get(id)
     const state = draws.get(id)
@@ -782,6 +858,7 @@ export function createSvgLayer(
       ports: portsOfConnection(id),
     })
     if (done) {
+      stopMaskCss(state)
       el.removeAttribute('mask')
       flow?.removeAttribute('mask')
       applyDrawMarkers(id, el, state)
@@ -789,13 +866,8 @@ export function createSvgLayer(
     }
     el.setAttribute('mask', maskHref(state.mask))
     flow?.setAttribute('mask', maskHref(state.mask))
-    const length = state.length > 0 ? state.length : 1
-    const width = String(maskWidthPx(id, el))
-    if (state.maskPath.getAttribute('stroke-width') !== width) {
-      state.maskPath.setAttribute('stroke-width', width)
-    }
-    state.maskPath.style.strokeDasharray = `${length}`
-    state.maskPath.style.strokeDashoffset = `${drawRevealOffset(length, state.progress)}`
+    writeMaskMetrics(id, el, state)
+    if (!state.maskCss || state.raf === null) writeMaskOffset(state, state.progress)
     applyDrawMarkers(id, el, state)
   }
 
@@ -807,7 +879,6 @@ export function createSvgLayer(
     state.maskPath.setAttribute('d', d)
     const length = pathLengthOf(el) || pathLengthOf(state.maskPath)
     state.length = length
-    if (length > 0) state.maskPath.setAttribute('pathLength', String(length))
     paintDraw(id)
   }
 
@@ -815,6 +886,7 @@ export function createSvgLayer(
     if (!paths.has(id)) return false
     const state = ensureDraw(id)
     cancelDrawFrame(state)
+    stopMaskCss(state)
     const from = state.progress
     const reduced = prefersReducedMotion() ? 0 : Math.max(0, duration)
     state.from = from
@@ -827,29 +899,33 @@ export function createSvgLayer(
       paintDraw(id)
       return true
     }
+    const options = resolvedDrawOf(id)
+    const useCss = canCssAnimateDraw(state.maskPath) && options?.fps == null
+    if (useCss) startMaskCss(state, from, to, reduced, options?.easing ?? null)
     const tick = (now: number) => {
-      const elapsed = now - state.startedAt
-      const raw = Math.min(1, elapsed / state.duration)
-      const options = resolvedDrawOf(id)
+      const raw = rawDrawTime(state, now)
+      const elapsed = state.maskCss ? raw * state.duration : now - state.startedAt
+      const live = resolvedDrawOf(id)
       state.progress = computeDrawProgress(
         state.from,
         state.to,
         raw,
         elapsed,
         state.duration,
-        options?.easing ?? null,
-        options?.fps ?? null,
+        live?.easing ?? null,
+        live?.fps ?? null,
       )
       paintDraw(id)
       if (raw < 1) state.raf = requestAnimationFrame(tick)
       else {
         state.raf = null
         state.progress = state.to
+        stopMaskCss(state)
         paintDraw(id)
       }
     }
-    paintDraw(id)
     state.raf = requestAnimationFrame(tick)
+    paintDraw(id)
     return true
   }
 
@@ -877,7 +953,10 @@ export function createSvgLayer(
   function pauseDraw(id: string): boolean {
     const state = draws.get(id)
     if (!state || !paths.has(id)) return false
+    if (state.raf !== null) snapshotDrawProgress(id, state, performance.now())
     cancelDrawFrame(state)
+    stopMaskCss(state)
+    paintDraw(id)
     return true
   }
 
@@ -893,6 +972,7 @@ export function createSvgLayer(
     const state = draws.get(id)
     if (!state) return
     cancelDrawFrame(state)
+    stopMaskCss(state)
     state.mask.remove()
     draws.delete(id)
   }

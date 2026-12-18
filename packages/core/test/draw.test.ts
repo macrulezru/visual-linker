@@ -4,6 +4,7 @@ import {
   computeDrawProgress,
   drawRevealOffset,
   estimatePathLength,
+  formatDrawEasing,
   lerpDrawOpacity,
   mergeDraw,
   parseDrawEasing,
@@ -100,6 +101,10 @@ describe('path length and reveal offset', () => {
     expect(drawRevealOffset(200, 0)).toBe(200)
     expect(drawRevealOffset(200, 1)).toBe(0)
     expect(drawRevealOffset(200, 0.25)).toBe(150)
+    expect(drawRevealOffset(1, 0)).toBe(1)
+    expect(drawRevealOffset(1, 1)).toBe(0)
+    expect(formatDrawEasing(null)).toBe('linear')
+    expect(formatDrawEasing({ x1: 0.2, y1: 0, x2: 0, y2: 1 })).toBe('cubic-bezier(0.2, 0, 0, 1)')
   })
 })
 
@@ -170,17 +175,19 @@ describe('connection draw', () => {
     const { line, maskPath } = setup({ draw: { duration: 1000 } })
     expect(maskPath()).toBeTruthy()
     expect(line().getAttribute('mask')).toMatch(/^url\(#vl-draw-/)
-    const length = Number(maskPath()!.style.strokeDasharray)
+    const length = Number(maskPath()!.getAttribute('data-vl-length'))
     expect(length).toBeGreaterThan(0)
-    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(length)
-    expect(maskPath()!.getAttribute('pathLength')).toBe(String(length))
+    expect(Number(maskPath()!.style.strokeDasharray)).toBe(1)
+    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(1)
+    expect(maskPath()!.getAttribute('pathLength')).toBe('1')
   })
 
   it('keeps a dashed stroke looking dashed while the mask grows', () => {
     const { line, maskPath } = setup({ dashed: true, draw: { duration: 800 } })
     expect(line().style.strokeDasharray).toBe(DASH_PATTERN)
-    const length = Number(maskPath()!.style.strokeDasharray)
+    const length = Number(maskPath()!.getAttribute('data-vl-length'))
     expect(length).toBeGreaterThan(10)
+    expect(maskPath()!.style.strokeDasharray).toBe('1')
     expect(maskPath()!.style.strokeDasharray).not.toBe(DASH_PATTERN)
   })
 
@@ -191,13 +198,13 @@ describe('connection draw', () => {
 
     expect(engine!.draw.reverse('ab')).toBe(true)
     expect(line().getAttribute('mask')).toBeTruthy()
-    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(Number(maskPath()!.style.strokeDasharray))
+    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(1)
 
     expect(engine!.draw.play('ab')).toBe(true)
     expect(line().getAttribute('mask')).toBeNull()
 
     expect(engine!.draw.restart('ab')).toBe(true)
-    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(Number(maskPath()!.style.strokeDasharray))
+    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(1)
 
     expect(engine!.draw.pause('ab')).toBe(true)
     expect(engine!.draw.play('missing')).toBe(false)
@@ -205,7 +212,7 @@ describe('connection draw', () => {
 
   it('recalculates path length when the path changes', () => {
     const { maskPath } = setup({ draw: { duration: 1000 } })
-    const before = Number(maskPath()!.style.strokeDasharray)
+    const before = Number(maskPath()!.getAttribute('data-vl-length'))
     engine!.setBlocks([
       {
         id: 'a',
@@ -220,9 +227,10 @@ describe('connection draw', () => {
         }),
       },
     ])
-    const after = Number(maskPath()!.style.strokeDasharray)
+    const after = Number(maskPath()!.getAttribute('data-vl-length'))
     expect(after).toBeGreaterThan(before)
-    expect(maskPath()!.getAttribute('pathLength')).toBe(String(after))
+    expect(maskPath()!.getAttribute('pathLength')).toBe('1')
+    expect(Number(maskPath()!.style.strokeDasharray)).toBe(1)
   })
 
   it('does not auto-play when only play() is used, and play still works', () => {
@@ -683,7 +691,7 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
     })
     clock.advance(500)
     expect(Number(line().style.strokeOpacity)).toBeCloseTo(0.5)
-    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(Number(maskPath()!.style.strokeDasharray) * 0.5)
+    expect(Number(maskPath()!.style.strokeDashoffset)).toBeCloseTo(0.5)
   })
 
   it('2. path length 100px, width 1.3, maskWidth auto — cap is not ~32px', () => {
@@ -693,8 +701,9 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
       {},
       { a: 0, b: 200 },
     )
-    const length = Number(maskPath()!.style.strokeDasharray)
+    const length = Number(maskPath()!.getAttribute('data-vl-length'))
     expect(length).toBeCloseTo(100, 0)
+    expect(Number(maskPath()!.style.strokeDasharray)).toBe(1)
     const width = Number(maskPath()!.getAttribute('stroke-width'))
     expect(width).toBeCloseTo(autoDrawMaskWidth(1.3))
     expect(width).toBeLessThan(20)
@@ -709,8 +718,8 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
       { a: 0, b: 200 },
     )
     clock.advance(200)
-    const length = Number(maskPath()!.style.strokeDasharray)
-    const revealed = length - Number(maskPath()!.style.strokeDashoffset)
+    const length = Number(maskPath()!.getAttribute('data-vl-length'))
+    const revealed = length * (1 - Number(maskPath()!.style.strokeDashoffset))
     const cap = Number(maskPath()!.getAttribute('stroke-width')) / 2
     expect(revealed).toBeCloseTo(length * 0.2, 0)
     expect(cap).toBeCloseTo(autoDrawMaskWidth(1.3) / 2)
@@ -728,15 +737,14 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
       draw: { duration: 1000, easing: 'cubic-bezier(0.2, 0, 0, 1)' },
     })
     clock.advance(200)
-    const length = Number(maskPath()!.style.strokeDasharray)
-    const progress = 1 - Number(maskPath()!.style.strokeDashoffset) / length
+    const progress = 1 - Number(maskPath()!.style.strokeDashoffset)
     expect(progress).toBeCloseTo(expected, 1)
     expect(Math.abs(progress - expected)).toBeLessThan(0.02)
 
     clock.advance(800)
     expect(engine!.draw.reverse('ab')).toBe(true)
     clock.advance(200)
-    const reverseProgress = 1 - Number(maskPath()!.style.strokeDashoffset) / length
+    const reverseProgress = 1 - Number(maskPath()!.style.strokeDashoffset)
     expect(reverseProgress).toBeCloseTo(1 - expected, 1)
   })
 
@@ -813,11 +821,7 @@ describe('draw easing, maskWidth auto, fps stepping (0.5.4)', () => {
     const container = document.createElement('div')
     document.body.appendChild(container)
     engine = createVisualLinker(container, { ports: { show: 'connected' } })
-    engine.setBlocks([
-      makeBlock('a', 0, container),
-      makeBlock('b', 300, container),
-      makeBlock('c', 600, container),
-    ])
+    engine.setBlocks([makeBlock('a', 0, container), makeBlock('b', 300, container), makeBlock('c', 600, container)])
     engine.setConnections([
       { id: 'ab', from: { blockId: 'a' }, to: { blockId: 'b' }, style: { draw: { duration: 1000 } } },
       { id: 'ac', from: { blockId: 'a' }, to: { blockId: 'c' } },

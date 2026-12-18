@@ -284,6 +284,20 @@ export function sampleCubicBezier(curve: CubicBezier, x: number): number {
   return unitBezierOf(curve).solve(clamp01(x))
 }
 
+/** Timing function written onto the mask; `null` is CSS `linear`. */
+export function formatDrawEasing(easing: CubicBezier | null): string {
+  if (!easing) return 'linear'
+  return `cubic-bezier(${easing.x1}, ${easing.y1}, ${easing.x2}, ${easing.y2})`
+}
+
+/**
+ * Real browsers expose `Element.animate`. happy-dom does not, so unit tests
+ * keep the rAF dashoffset writer.
+ */
+export function canCssAnimateDraw(el: Element): boolean {
+  return typeof (el as Element & { animate?: unknown }).animate === 'function'
+}
+
 export function easeDraw(u: number, easing: CubicBezier | null): number {
   const t = clamp01(u)
   return easing ? sampleCubicBezier(easing, t) : t

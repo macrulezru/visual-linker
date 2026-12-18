@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Draw mask animated in CSS
+
+The grow/shrink reveal still uses an SVG mask path. In the browser that
+mask’s `stroke-dashoffset` is a CSS animation; JS only supplies duration,
+easing, and the from/to offsets. Fade, ports, labels, and the `draw`
+event still follow the same progress clock. Public `draw` API is unchanged.
+
 ## 0.5.4
 
 ### Draw easing, short-edge mask, keep vsync
