@@ -251,9 +251,10 @@ The `#port` slot is rendered for every connectable port (with `ports.show: 'all'
 `{ blockId, portId, point, role, connected, state, hovered, opacity }`; `opacity` is the draw multiplier (1 when fade is
 off). `#marker` and `#connection-label` get the same field (`progress` is optional on labels). Bind it if you want custom
 dots to follow `ConnectionDraw.opacity`. `ports.slotPointerEvents: false` makes port slot content ignore the pointer.
-**Gotchas (0.5.4).** Progress is **arc length** — a bezier is not even in screen space. Mask 64 is large on short
-edges; `maskWidth: 'auto'` exists. Easing is optional; omit = linear. The engine is vsync rAF; **`fps` is stop-motion,
-not a smoother** (do not set it to “make it smoother”). Do not re-render the surrounding app from the engine `draw`
+**Gotchas (0.5.5).** Progress is **arc length** — a bezier is not even in screen space. Mask 64 is large on short
+edges; `maskWidth: 'auto'` exists. Easing is optional; omit = linear. The reveal mask is a CSS `stroke-dashoffset`
+animation in the browser; rAF still drives fade / ports / labels / `draw`. **`fps` is stop-motion, not a smoother**
+(do not set it to “make it smoother”). Do not re-render the surrounding app from the engine `draw`
 event — slot `opacity` already ticks in place. Omit `easing` / `maskWidth` / `fps` → 0.5.3. See
 [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md) §3.11.
 

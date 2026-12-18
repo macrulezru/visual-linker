@@ -1,6 +1,6 @@
 # Visual Linker — technical spec
 
-Version **0.5.4**. Overlay mode only: you position the blocks; the engine
+Version **0.5.5**. Overlay mode only: you position the blocks; the engine
 measures them and draws SVG connectors. Auto-layout is **not**
 implemented (roadmap; out of scope for this release).
 
@@ -17,11 +17,16 @@ here.
 | 0.5.2 | `ConnectionDraw.opacity` fade (stroke / flow / markers); static line opacity layers |
 | 0.5.3 | Same fade covers `.vl-port`, engine labels, Vue overlay-slot `opacity` |
 | 0.5.4 | Optional `easing`, `maskWidth: 'auto'`, `fps` as stop-motion only; keep vsync rAF |
+| 0.5.5 | Reveal mask `stroke-dashoffset` is a CSS animation; JS supplies duration and easing |
 
 **0.5.4 is additive.** Omit the new fields → byte-identical to 0.5.3
 (linear time, mask 64, one `requestAnimationFrame` per display refresh).
 Do not default `easing` / `'auto'` / `fps` in the packages or the Nuxt
-module. Do not bump past 0.5.4 in this freeze.
+module.
+
+**0.5.5** keeps the public `draw` API. In the browser the mask dashoffset
+runs as CSS; fade, ports, labels, and the `draw` event still follow the
+same progress clock.
 
 ## 3.11 Growing / shrinking a connector
 
@@ -154,7 +159,7 @@ stepping (`vsync` at 0).
   Vue `#port` / `#marker` / `#connection-label` already patch `opacity`
   in place.
 
-## Out of scope (0.5.4)
+## Out of scope (0.5.5)
 
 - Auto-layout
 - Changing `play` / `reverse` signatures
