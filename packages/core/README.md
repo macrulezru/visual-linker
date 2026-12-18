@@ -21,7 +21,7 @@ monorepo. Framework adapter:
 - **Auto-side port routing** — `side: 'auto'` (the default) picks whichever side of a block best faces the other endpoint on every render; a `FixedSide[]` narrows the automatic choice to a subset instead of fixing it outright
 - **Three curve types** — `bezier` (configurable curvature/reach/angle-lean), `smoothstep` (orthogonal routing with rounded corners and shared branch points for siblings on one port), `straight`
 - **Per-connection styling** — color, width, dashed, start/end markers (`circle`/`square`/`diamond`/`arrow`, or raw custom SVG), and and a distinct look for the hover, selected and focus states — one structured configuration for lines, markers, ports, labels and colors, overridable per connection, and changeable at runtime
-- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and engine labels with the same progress. Optional `easing` (CSS cubic-bezier), `maskWidth: 'auto'` for short edges, and `fps` as stop-motion only — omit them for linear vsync rAF as in 0.5.3. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). The reveal mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
+- **Draw-on / draw-off** — a line can grow from the source port to the target and shrink back; `linker.draw.play` / `reverse` / `pause` / `restart` per connection, duration via `lines.draw`. Optional `ConnectionDraw.opacity` (`true` = `{ from: 0, to: 1 }`, or `{ from, to }`) fades the stroke, port dots and engine labels with the same progress. Optional `easing` (CSS cubic-bezier), `maskWidth: 'auto'` for short edges, and `fps` as stop-motion only — omit them for linear vsync rAF as in 0.5.3. Static stroke opacity is `lines.opacity` / source-block `opacity` / `style.opacity` (no draw required). In the browser the reveal mask is a CSS `stroke-dashoffset` animation; JS supplies duration and easing. The mask tracks the live path while a block (or an ancestor inside the container) is translating; `prefers-reduced-motion` jumps to the end
 - **Port `nudge`** — shift the attachment point after `offset` along the side: a number is outward along the side normal, `{ x, y }` is CSS pixels; set on `ports.nudge`, a block, or a port
 - **Pointer-driven drag & drop** — an optional `dragHandle`, a `blocks.drag.grid` snap, and `blocks.drag.bounds` confined to the container/an element/an inset box, re-resolved live on every pointer move
 - **A typed event API** — drag/hover/click events, plus a `layout` event fired on every render pass with every connection's and port's resolved geometry (points, angles, midpoints), for positioning your own overlay content
@@ -461,11 +461,13 @@ ports and lines recompute on rAF from `getBoundingClientRect` without a
 consumer `refresh()` per frame. The path length is remeasured whenever
 the route changes.
 
-**Gotchas (0.5.4).** Progress is **arc length** — a bezier is not even in
+**Gotchas (0.5.5).** Progress is **arc length** — a bezier is not even in
 screen space. Mask 64 is large on short edges; `'auto'` exists. Easing is
-optional; omit = linear. The engine is vsync rAF; **`fps` is stop-motion,
-not a smoother**. Do not re-render the app from the `draw` event except
-overlay slots. Omit the new fields → 0.5.3. See
+optional; omit = linear. The mask dashoffset is a CSS animation in the
+browser; rAF still drives fade / ports / labels / `draw`. **`fps` is
+stop-motion, not a smoother**. Do not re-render the app from the `draw`
+event except overlay slots. Omit `easing` / `maskWidth` / `fps` → 0.5.3.
+See
 [`docs/TECH_SPEC.md`](../../docs/TECH_SPEC.md) §3.11.
 
 #### Selecting connections, keyboard and screen readers
